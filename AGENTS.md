@@ -10,6 +10,7 @@ Read the one file that matches the task, then the code you are about to change:
 | --- | --- |
 | Adding or editing a song or an album, placing the camera | `ai/knowledge/content-model.md`, and use the `add-song` or `new-album` skill |
 | Engine: scroll, camera path, transitions, sound, texts, timeline | `ai/knowledge/engine.md` |
+| A 3D object for a scene (building, bridge, boat, animal, prop), anything with Meshy or a .glb | `ai/knowledge/models.md`, and use the `meshy-model` skill |
 | Hosting, pipeline, Azure resources, costs | `ai/knowledge/azure.md`, `infra/README.md` |
 | Anything that failed in a surprising way | `ai/memory/gotchas.md` |
 
@@ -25,7 +26,7 @@ Read the one file that matches the task, then the code you are about to change:
 - `public/audio/<album>/` the mp3s. Served locally from here; in production from storage
 - `infra/main.bicep` the Azure resources; `azure-pipelines.yml` the deploy
 - `ai/plans/` plans for bigger pieces of work, written to be handed to a session as they are
-- `ai/` this AI setup: `knowledge/` facts, `memory/gotchas.md` surprises, `skills/` step-by-step workflows (`add-song`, `new-album`). Tools that cannot load skills can read `ai/skills/*/SKILL.md` directly. `npm run sync-ai` copies skills and settings into `.claude/` for Claude Code
+- `ai/` this AI setup: `knowledge/` facts, `memory/gotchas.md` surprises, `skills/` step-by-step workflows (`add-song`, `new-album`, `meshy-model`). Tools that cannot load skills can read `ai/skills/*/SKILL.md` directly. `npm run sync-ai` copies skills and settings into `.claude/` for Claude Code
 
 ## Rules
 
@@ -33,6 +34,7 @@ Read the one file that matches the task, then the code you are about to change:
 - Use the scripts to create albums and songs; they get the numbering, links and audio paths right.
 - Never put mp3s in the site build: the Static Web Apps Free plan caps the site at 250 MB. Audio goes through `audioUrl()` in `src/engine/releases.ts`.
 - No server, database or paid Azure resource beyond what `infra/main.bicep` makes without asking first. The subscription is a $50 a month dev/test credit.
+- 3D objects: code first. Meshy only as the `meshy-model` skill says, never a Meshy call that costs credits before telling Damir what and how much, and every model recorded in the ledger in `ai/knowledge/models.md`.
 - New npm dependencies need a reason the existing ones cannot cover.
 - Every world must keep working without WebGL and with reduced motion (see `ai/knowledge/engine.md`).
 

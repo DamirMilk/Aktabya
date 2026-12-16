@@ -69,15 +69,22 @@ Locally the mp3s come from `public/audio/`. In production they are served from A
 
 Import from `src/kit`: `Terrain`, `Water`, `Pines`, `Rocks`, `Mist`, `Birds`, `Boat`, `Planet`, `Particles`, and `Scatter` with `useSpots` to place many copies of anything. Use `useWorldFrame` for animation; it only runs while the world is visible.
 
-For a 3D model, put the `.glb` file in `public/models/`:
+For a 3D model (from Meshy or elsewhere), first make it light enough for the site:
+
+```
+npm run optimize-model -- assets-src/stone-bridge.glb stone-bridge --tris 5000
+```
+
+That writes `public/models/stone-bridge.glb`. Then in the scene:
 
 ```tsx
-import { useLoader } from '@react-three/fiber';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Model, ModelScatter } from '../../kit';
 
-const cabin = useLoader(GLTFLoader, '/models/cabin.glb');
-return <primitive object={cabin.scene} position={[0, 2, -40]} />;
+<Model url="/models/stone-bridge.glb" position={[0, 2, -40]} scale={6} />
+<ModelScatter url="/models/sheep.glb" spots={sheep} />
 ```
+
+Models keep their own textures, and the fog and light of the world pull them into its look. `color="#2f3531"` swaps in one flat colour instead, for far-off objects where a texture adds nothing. When to use Meshy and how to get the best out of it is in `ai/skills/meshy-model/SKILL.md`.
 
 Models get the fog and light of the world by themselves.
 

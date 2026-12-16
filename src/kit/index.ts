@@ -2,6 +2,7 @@
 export { Birds } from './Birds';
 export { Boat } from './Boat';
 export { Mist } from './Mist';
+export { Model, ModelScatter, useModel } from './Model';
 export { Particles } from './Particles';
 export { Pines } from './Pines';
 export { Planet } from './Planet';

@@ -16,7 +16,7 @@ Read `ai/knowledge/content-model.md` and the "Things every change must keep" par
 
 3. **Atmosphere first** (`release.ts`). Sky zenith and horizon, sun direction and colour, fog density and drift. Pick `ink` with strong contrast against the horizon, since text sits on it. Pick the `arrival` transition and `ambience` that fit (see `src/engine/transitions.ts` and `sound.ts`). Look at the existing worlds for working value ranges.
 
-4. **Scene from the kit** (`Scene.tsx`). Build from `src/kit` (Terrain with a height function, Water, Pines, Rocks, Mist, Birds, Boat, Planet, Particles, Scatter/useSpots). Keep a free corridor along the camera path and say where it is in a comment. Animate with `useWorldFrame`, never `useFrame`. A `.glb` model goes in `public/models/` (see README). Keep counts in line with the existing worlds; the site must run on a laptop.
+4. **Scene from the kit** (`Scene.tsx`). Build from `src/kit` (Terrain with a height function, Water, Pines, Rocks, Mist, Birds, Boat, Planet, Particles, Scatter/useSpots). Keep a free corridor along the camera path and say where it is in a comment. Animate with `useWorldFrame`, never `useFrame`. Buildings, bridges, animals and other distinct objects: decide code or Meshy with the `meshy-model` skill, and load models with `Model` / `ModelScatter`. Keep counts in line with the existing worlds; the site must run on a laptop.
 
 5. **Way in and out.** One or two `arrive` views that land well after the zoom from the previous world, one or two `leave` views that look somewhere worth zooming out of. Place them with F and K in `npm run dev`.
 

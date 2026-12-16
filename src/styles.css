@@ -1,0 +1,508 @@
+/* Registered as a colour, so the text fades from one release's ink to the next. */
+@property --ink {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ffffff;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html {
+  background: #101614;
+  -webkit-text-size-adjust: 100%;
+  scrollbar-width: none;
+}
+
+html::-webkit-scrollbar {
+  display: none;
+}
+
+body {
+  font-family: 'Instrument Sans Variable', system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+a,
+summary {
+  font: inherit;
+  color: inherit;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+
+ul,
+ol {
+  list-style: none;
+  padding: 0;
+}
+
+.journey {
+  --edge: clamp(1.25rem, 4vw, 4rem);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  color: var(--ink);
+  transition: --ink 900ms;
+}
+
+.stage {
+  position: fixed;
+  inset: 0;
+  height: 100lvh;
+  background: linear-gradient(var(--zenith), var(--horizon));
+}
+
+/* Header */
+
+.header {
+  position: fixed;
+  z-index: 3;
+  inset: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 1.5rem var(--edge);
+  opacity: 0;
+  transition: opacity 900ms 300ms;
+}
+
+.header[data-visible='true'] {
+  opacity: 1;
+}
+
+.header nav {
+  display: flex;
+  gap: 1.75rem;
+  font-size: 0.9375rem;
+}
+
+.header nav > * {
+  padding-block: 0.375rem;
+}
+
+.header nav > *:hover,
+.text-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.35em;
+}
+
+.band {
+  font-family: 'Anybody Variable', sans-serif;
+  font-stretch: 115%;
+  font-weight: 800;
+  font-size: 1.125rem;
+}
+
+/* Titles */
+
+.lettering {
+  font-family: 'Anybody Variable', sans-serif;
+  font-size: min(calc(var(--fit) * (1vw - 0.08rem)), clamp(3.25rem, 10.5vw, 10rem));
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+}
+
+.lettering .word {
+  display: inline-block;
+  white-space: nowrap;
+  margin-right: 0.24em;
+}
+
+.lettering .word > span {
+  display: inline-block;
+  opacity: 0;
+  filter: blur(0.16em);
+  transition:
+    opacity 500ms,
+    filter 500ms;
+}
+
+.lettering[data-visible='true'] .word > span {
+  opacity: 1;
+  filter: blur(0);
+  transition:
+    opacity 1100ms var(--delay) var(--ease),
+    filter 1400ms var(--delay) var(--ease);
+}
+
+/* Release */
+
+/* All texts of a world sit on top of each other in one sticky screen; only the one in focus shows. */
+.cards {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  height: 100svh;
+}
+
+.release {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  padding: 6rem var(--edge) 8.5rem;
+}
+
+.release::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 35% 20% 0 0;
+  background: radial-gradient(farthest-side at 25% 75%, color-mix(in srgb, var(--scrim) 46%, transparent), transparent);
+  opacity: 0;
+  transition: opacity 600ms;
+}
+
+.release[data-visible='true']::before {
+  opacity: 1;
+}
+
+.release[data-visible='false'] {
+  pointer-events: none;
+}
+
+.release[data-align='right']::before {
+  inset-inline: 20% 0;
+  background: radial-gradient(farthest-side at 75% 75%, color-mix(in srgb, var(--scrim) 46%, transparent), transparent);
+}
+
+.release[data-align='center']::before {
+  inset-inline: 5%;
+  background: radial-gradient(farthest-side at 50% 70%, color-mix(in srgb, var(--scrim) 46%, transparent), transparent);
+}
+
+.release[data-align='right'] {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.release[data-align='center'] {
+  align-items: center;
+  text-align: center;
+}
+
+.release[data-align='right'] .word {
+  margin: 0 0 0 0.24em;
+}
+
+.release[data-align='center'] .word {
+  margin-inline: 0.12em;
+}
+
+.release > :not(.lettering) {
+  opacity: 0;
+  transition: opacity 400ms;
+}
+
+.release[data-visible='true'] > :not(.lettering) {
+  opacity: 1;
+  transition: opacity 900ms 450ms;
+}
+
+.facts {
+  display: flex;
+  gap: 1.25rem;
+  margin-bottom: 1rem;
+  font-weight: 550;
+}
+
+.tagline {
+  margin-top: 1.25rem;
+  max-width: 34ch;
+  font-size: clamp(1.0625rem, 1.4vw, 1.3125rem);
+  text-wrap: balance;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  margin-top: 1.75rem;
+}
+
+.release[data-align='right'] .links {
+  justify-content: flex-end;
+}
+
+.button {
+  display: inline-block;
+  padding: 0.6875rem 1.25rem;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  font-weight: 600;
+  line-height: 1.25;
+  transition:
+    background-color 200ms,
+    color 200ms;
+}
+
+.button:not([aria-disabled]):hover {
+  background: var(--ink);
+  color: var(--horizon);
+}
+
+.button[aria-disabled] {
+  opacity: 0.55;
+  border-style: dashed;
+  cursor: default;
+}
+
+.tracks {
+  margin-top: 1.25rem;
+}
+
+.tracks summary {
+  font-weight: 600;
+  padding-block: 0.5rem;
+  text-decoration: underline;
+  text-underline-offset: 0.35em;
+  text-decoration-thickness: 1px;
+  list-style: none;
+}
+
+.tracks summary::-webkit-details-marker {
+  display: none;
+}
+
+.tracks ol {
+  columns: 2;
+  column-gap: 2.5rem;
+  padding-top: 0.5rem;
+}
+
+.tracks li {
+  break-inside: avoid;
+  padding-block: 0.1875rem;
+}
+
+/* Timeline */
+
+.timeline {
+  position: fixed;
+  z-index: 2;
+  inset: auto var(--edge) calc(1.25rem + env(safe-area-inset-bottom));
+  height: 3.25rem;
+  opacity: 0;
+  transition: opacity 900ms 600ms;
+}
+
+.timeline[data-visible='true'] {
+  opacity: 1;
+}
+
+.timeline .bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: color-mix(in srgb, var(--ink) 32%, transparent);
+}
+
+.timeline .played {
+  height: 100%;
+  background: var(--ink);
+  transform-origin: left;
+}
+
+.timeline .world {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  padding: 0.875rem 1rem 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+}
+
+.timeline .world::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: -5px;
+  width: 2px;
+  height: 12px;
+  background: var(--ink);
+}
+
+.timeline .world span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0.85;
+  transition: opacity 300ms;
+}
+
+.timeline .world:hover span,
+.timeline .world[aria-current] span {
+  opacity: 1;
+}
+
+.timeline .world[aria-current] span {
+  font-weight: 650;
+}
+
+.timeline[data-crowded='true'] .world:not([aria-current], :hover, :focus-visible) span {
+  opacity: 0;
+}
+
+.timeline[data-crowded='true'] .world:is([aria-current], :hover, :focus-visible) span {
+  overflow: visible;
+}
+
+/* A song is a small tick on the bar; its title shows above it on hover and while you are at it. */
+.timeline .song {
+  position: absolute;
+  top: -9px;
+  width: 20px;
+  height: 20px;
+  margin-left: -10px;
+}
+
+.timeline .song::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink);
+  opacity: 0.55;
+  transition:
+    opacity 300ms,
+    transform 300ms;
+}
+
+.timeline .song:is(:hover, :focus-visible, [aria-current])::before {
+  opacity: 1;
+  transform: scale(1.5);
+}
+
+.timeline .song span {
+  position: absolute;
+  bottom: 1.25rem;
+  left: 50%;
+  translate: -50% 0;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 300ms;
+}
+
+.timeline .song:is(:hover, :focus-visible) span {
+  opacity: 0.9;
+}
+
+.tracks a {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 0.25em;
+}
+
+.tracks a:hover {
+  text-decoration-color: currentColor;
+}
+
+/* Entry screen */
+
+.gate {
+  position: fixed;
+  z-index: 4;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: var(--edge);
+  text-align: center;
+}
+
+.gate .word {
+  margin: 0;
+}
+
+.gate p {
+  margin-top: 1.5rem;
+  max-width: 30ch;
+  font-size: 1.1875rem;
+  text-wrap: balance;
+}
+
+.gate-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 2.25rem;
+}
+
+.text-button {
+  padding: 0.5rem;
+}
+
+/* Development only: press F to fly around. */
+.free-camera :is(.header, .release, .timeline, .gate) {
+  visibility: hidden;
+}
+
+@media (max-width: 44rem) {
+  /* Words that only fit on wider screens. */
+  .wide {
+    display: none;
+  }
+
+  .release {
+    padding-bottom: 6.5rem;
+  }
+
+  /* No room for all titles; the marks stay, only the current one is named. */
+  .timeline .world:not([aria-current]) span {
+    display: none;
+  }
+
+  .timeline .world[aria-current] span {
+    overflow: visible;
+  }
+
+  .timeline .world[data-last][aria-current] span {
+    float: right;
+  }
+
+  .tracks ol {
+    columns: auto;
+    max-height: 26svh;
+    overflow: hidden auto;
+    scrollbar-width: none;
+  }
+}
+
+@media (max-height: 34rem) {
+  .tagline {
+    display: none;
+  }
+
+  .release {
+    padding-bottom: 5.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lettering .word > span {
+    filter: none;
+    transition: opacity 400ms !important;
+  }
+}

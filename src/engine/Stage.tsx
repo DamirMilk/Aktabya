@@ -1,0 +1,300 @@
+import { useDeferredValue, useEffect, useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
+import { isBuilding } from '../kit/buildQueue';
+import { applyAtmosphere, noiseGLSL } from './atmosphere';
+import { sampleCamera } from './cameraPath';
+import { freeCamera } from './freeCamera';
+import { journey, useJourney, type LiveWorld } from './journey';
+import { clamp } from './route';
+import { sound } from './sound';
+import { transitions } from './transitions';
+import { World } from './World';
+import type { Stop } from './types';
+
+/** Renders the one or two visible worlds to textures and combines them into the final picture. */
+
+const MAX_DPR = 1.75;
+
+const vertexShader = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
+
+const fragmentShader = /* glsl */ `
+varying vec2 vUv;
+uniform sampler2D tFrom, tTo;
+uniform vec2 uSize;
+uniform float uMix, uClock, uDefocus, uExposure, uGrain;
+uniform float uStreak, uDetail, uSoftness, uVeil, uRim;
+uniform vec3 uVeilColor, uRimColor;
+${noiseGLSL}
+
+// Smooth lookup in a small mip level; plain bilinear shows blocks.
+vec3 soft(sampler2D t, vec2 uv, float lod){
+  vec2 size = uSize / exp2(lod);
+  vec2 p = uv * size - .5, i = floor(p), f = fract(p);
+  vec2 w0 = (1.-f)*(1.-f)*(1.-f)/6., w1 = (4. - 6.*f*f + 3.*f*f*f)/6.;
+  vec2 w3 = f*f*f/6., w2 = 1. - w0 - w1 - w3;
+  vec2 g0 = w0 + w1, g1 = w2 + w3;
+  vec2 a = (i - .5 + w1/g0) / size, b = (i + 1.5 + w3/g1) / size;
+  return g0.y * (g0.x * textureLod(t, a, lod).rgb + g1.x * textureLod(t, vec2(b.x, a.y), lod).rgb)
+       + g1.y * (g0.x * textureLod(t, vec2(a.x, b.y), lod).rgb + g1.x * textureLod(t, b, lod).rgb);
+}
+
+vec3 world(sampler2D t, vec2 uv, float streak){
+  vec3 c;
+  if (streak > .004) {
+    c = vec3(0.);
+    float j = hash13(vec3(gl_FragCoord.xy, uClock * 60.));
+    for (int i = 0; i < 12; i++) {
+      float s = 1. - streak * (float(i) + j) / 12.;
+      c += textureLod(t, .5 + (uv - .5) * s, streak * 3.).rgb;
+    }
+    c /= 12.;
+  } else if (uDefocus > .01) {
+    c = soft(t, uv, uDefocus * 4.2);
+  } else {
+    c = textureLod(t, uv, 0.).rgb;
+  }
+  // Light spilling out of bright areas.
+  vec3 glow = soft(t, uv, 3.) * .4 + soft(t, uv, 5.) * .6;
+  return c + max(glow - .6, 0.) * .3;
+}
+
+vec3 filmic(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14), 0., 1.); }
+
+void main(){
+  vec3 col;
+  vec2 c = (vUv - .5) * vec2(uSize.x / uSize.y, 1.);
+  if (uMix <= 0.) {
+    col = world(tFrom, vUv, 0.);
+  } else {
+    float hump = 4. * uMix * (1. - uMix);
+    vec3 a = world(tFrom, vUv, uStreak * .5 * smoothstep(0., .8, uMix));
+    vec3 b = world(tTo, vUv, uStreak * .5 * smoothstep(1., .2, uMix));
+    // The next world opens from the middle, along a cloud-shaped edge that flies past you.
+    float n = fbm(vec3(c * uDetail * (1.6 - uMix), uClock * .05 + uMix * .8));
+    float edge = length(c) * .45 + (n - .5) * 1.3 + .3;
+    float front = mix(-.5 - uSoftness, 1.6 + uSoftness, uMix);
+    float open = smoothstep(-uSoftness, uSoftness, front - edge);
+    col = mix(a, b, open);
+    col = mix(col, uVeilColor, uVeil * hump * hump * (.55 + .45 * smoothstep(.25, .7, n)));
+    col += uRimColor * uRim * hump * pow(4. * open * (1. - open), 3.);
+  }
+  col *= uExposure * (1. - .38 * smoothstep(.35, 1.15, length(c)));
+  col = filmic(col);
+  col = mix(col * 12.92, 1.055 * pow(max(col, vec3(.0031308)), vec3(1./2.4)) - .055, step(.0031308, col));
+  col += (hash13(vec3(gl_FragCoord.xy, uClock * 60.)) - .5) * uGrain;
+  gl_FragColor = vec4(col, 1.);
+}`;
+
+const createTarget = () =>
+  new THREE.WebGLRenderTarget(1, 1, {
+    type: THREE.HalfFloatType,
+    samples: 4,
+    generateMipmaps: true,
+    minFilter: THREE.LinearMipmapLinearFilter,
+    magFilter: THREE.LinearFilter,
+  });
+
+const look = new THREE.Vector3();
+
+/**
+ * `side` is only given while a world jumps back into itself (repeating an album): the same world is
+ * then drawn twice, once where the camera left ('from') and once where it arrives ('to').
+ */
+function placeCamera({ camera }: LiveWorld, index: number, aspect: number, side: 'from' | 'to' | null = null) {
+  camera.aspect = aspect;
+  if (freeCamera.active && index === journey.route.active) {
+    freeCamera.apply(camera);
+    return;
+  }
+
+  const self = journey.selfJump;
+  const at = self && side === 'from' ? self.at : journey.cameraAt(index);
+  const shot = sampleCamera(journey.shots[index], at);
+  const still = journey.reducedMotion;
+  const { from, to, mix } = journey.route;
+
+  // Zoom with the lens instead of stretching pixels: leaving narrows it, arriving opens wide and settles.
+  let lens = 1;
+  if ((from !== to || self) && !still) {
+    const { zoom } = transitions[journey.stops[to].arrival ?? 'mist'];
+    const leaving = side ? side === 'from' : index === from;
+    lens = leaving ? 1 - zoom * 0.75 * mix * mix : 1 + zoom * 0.7 * (1 - mix) * (1 - mix);
+  }
+  // Narrow screens get a wider lens, or a phone would only see a slit.
+  const portrait = clamp(Math.pow(1.3 / aspect, 0.6), 1, 1.6);
+  const half = Math.tan(THREE.MathUtils.degToRad(shot.fov / 2)) * lens * portrait;
+  camera.fov = clamp(THREE.MathUtils.radToDeg(2 * Math.atan(half)), 5, 125);
+  camera.updateProjectionMatrix();
+
+  look.set(...shot.target);
+  camera.position.set(...shot.position);
+  camera.lookAt(look);
+  if (!still) {
+    // Follow the mouse a little, and never hold completely still.
+    const reach = Math.min(camera.position.distanceTo(look), 120);
+    const { sx, sy } = journey.pointer;
+    camera.translateX((sx * 0.02 + Math.sin(journey.time * 0.23) * 0.004) * reach);
+    camera.translateY((sy * 0.012 + Math.sin(journey.time * 0.31) * 0.003) * reach);
+    camera.lookAt(look);
+  }
+  if (shot.roll) camera.rotateZ(THREE.MathUtils.degToRad(shot.roll));
+  camera.updateMatrixWorld();
+}
+
+/** Drops resolution, in steps, on machines that cannot keep up. Never goes back up, so it cannot flicker. */
+function useAdaptiveResolution() {
+  const setDpr = useThree((s) => s.setDpr);
+  const state = useRef({ scale: 1, sum: 0, frames: 0, warmup: 90 });
+  return (dt: number) => {
+    const s = state.current;
+    if (dt > 0.25 || s.warmup-- > 0) return; // A background tab or a world still loading says nothing.
+    s.warmup = 0;
+    s.sum += dt;
+    if (++s.frames < 60) return;
+    const average = s.sum / s.frames;
+    s.sum = s.frames = 0;
+    if (average > 1 / 42 && s.scale > 0.5) {
+      s.scale = Math.max(0.5, s.scale * 0.82);
+      s.warmup = 30;
+      setDpr(Math.min(devicePixelRatio, MAX_DPR) * s.scale);
+    }
+  };
+}
+
+function Compositor() {
+  const gl = useThree((s) => s.gl);
+  const adapt = useAdaptiveResolution();
+
+  const rig = useMemo(() => {
+    const material = new THREE.ShaderMaterial({
+      vertexShader,
+      fragmentShader,
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        tFrom: { value: null },
+        tTo: { value: null },
+        uSize: { value: new THREE.Vector2(1, 1) },
+        uMix: { value: 0 },
+        uClock: { value: 0 },
+        uDefocus: { value: 1 },
+        uExposure: { value: 1 },
+        uGrain: { value: 0.05 },
+        uStreak: { value: 0 },
+        uDetail: { value: 2 },
+        uSoftness: { value: 0.5 },
+        uVeil: { value: 0 },
+        uRim: { value: 0 },
+        uVeilColor: { value: new THREE.Color() },
+        uRimColor: { value: new THREE.Color() },
+      },
+    });
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+    quad.frustumCulled = false;
+    const scene = new THREE.Scene();
+    scene.add(quad);
+    return { material, scene, camera: new THREE.Camera(), from: createTarget(), to: createTarget(), tint: new THREE.Color() };
+  }, []);
+
+  // Cameras move first, so the scenes' own useWorldFrame callbacks read this frame's position.
+  useFrame(({ size }, dt) => {
+    journey.update(Math.min(dt, 0.1));
+    const { from, to } = journey.route;
+    for (const index of new Set([from, to])) {
+      const world = journey.worlds.get(index);
+      if (world) placeCamera(world, index, size.width / size.height);
+    }
+    sound.update(journey);
+  }, -1);
+
+  // A priority above 0 takes over rendering from React Three Fiber.
+  useFrame((state, dt) => {
+    adapt(dt);
+    const { from, to, mix } = journey.route;
+    const self = journey.selfJump;
+    const blending = from !== to || !!self;
+    const u = rig.material.uniforms;
+    const size = gl.getDrawingBufferSize(u.uSize.value as THREE.Vector2);
+    const aspect = state.size.width / state.size.height;
+
+    const draw = (index: number, into: THREE.WebGLRenderTarget, side: 'from' | 'to' | null) => {
+      into.setSize(size.x, size.y);
+      gl.setRenderTarget(into);
+      const world = journey.worlds.get(index);
+      if (world) {
+        if (side) placeCamera(world, index, aspect, side);
+        applyAtmosphere(world.stop.atmosphere, journey.time);
+        gl.render(world.scene, world.camera);
+      } else {
+        gl.clear();
+      }
+    };
+
+    // Repeating an album draws its world twice: as the camera left it and as it arrives again.
+    draw(from, rig.from, self ? 'from' : null);
+    if (blending) draw(to, rig.to, self ? 'to' : null);
+    gl.setRenderTarget(null);
+
+    const a = journey.stops[from].atmosphere;
+    const b = journey.stops[to].atmosphere;
+    const blend = (x: number, y: number) => x + (y - x) * mix;
+    u.tFrom.value = rig.from.texture;
+    u.tTo.value = rig.to.texture;
+    u.uMix.value = blending ? Math.max(mix, 1e-4) : 0;
+    u.uClock.value = journey.time;
+    u.uDefocus.value = journey.defocus;
+    u.uExposure.value = blend(a.exposure ?? 1, b.exposure ?? 1);
+    u.uGrain.value = blend(a.grain ?? 0.05, b.grain ?? 0.05);
+    if (blending) {
+      const t = transitions[journey.stops[to].arrival ?? 'mist'];
+      const still = journey.reducedMotion;
+      u.uStreak.value = still ? 0 : t.streak;
+      u.uDetail.value = t.detail;
+      u.uSoftness.value = t.softness;
+      u.uVeil.value = still ? 0 : t.veil;
+      u.uRim.value = still ? 0 : t.rim;
+      u.uRimColor.value.set(t.rimColor);
+      if (t.veilColor) u.uVeilColor.value.set(t.veilColor);
+      else u.uVeilColor.value.set(a.sky.horizon).lerp(rig.tint.set(b.sky.horizon), mix);
+    }
+    gl.render(rig.scene, rig.camera);
+  }, 1);
+
+  return null;
+}
+
+/** Compiles the neighbours' shaders while the visitor is still reading, so arriving does not stutter. */
+function Precompile({ indexes }: { indexes: string }) {
+  const gl = useThree((s) => s.gl);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (isBuilding()) return;
+      clearInterval(timer);
+      for (const i of indexes.split(',').map(Number)) {
+        const world = journey.worlds.get(i);
+        if (world) void gl.compileAsync(world.scene, world.camera);
+      }
+    }, 300);
+    return () => clearInterval(timer);
+  }, [gl, indexes]);
+  return null;
+}
+
+/** Keeps the current release, its neighbours and the one being left loaded. The rest is unmounted. */
+export function Stage({ stops }: { stops: Stop[] }) {
+  const { active, leaving } = useJourney();
+  const wanted = stops.map((_, i) => i).filter((i) => Math.abs(i - active) <= 1 || i === leaving);
+  // Building a landscape takes a moment. Deferred, React does it in pieces between frames.
+  const indexes = useDeferredValue(wanted.join());
+  const live = indexes.split(',').map(Number);
+  return (
+    <>
+      {live.map((i) => (
+        <World key={stops[i].slug} stop={stops[i]} index={i} />
+      ))}
+      <Precompile indexes={indexes} />
+      <Compositor />
+    </>
+  );
+}

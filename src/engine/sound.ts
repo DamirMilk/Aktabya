@@ -1,0 +1,319 @@
+import type { Playback } from './journey';
+import { audioUrl, isOut } from './releases';
+import type { Ambience, SongStop, Stop } from './types';
+
+/**
+ * Every world has a generated ambience, and every song its own audio. The ambience follows how much
+ * of the world is on screen; a song also fades in and out around its stop, so walking from one song
+ * to the next crossfades them.
+ */
+
+/** What the sound needs from the journey each frame. */
+export interface Levels {
+  /** Share of the picture world `index` has: 0 hidden, 1 full. */
+  weight(index: number): number;
+  /** How close the camera is to song `song` of world `index`: 0 far, 1 at it. */
+  songLevel(index: number, song: number): number;
+  /** The song the visitor stands at, if any. */
+  focus(): { index: number; song: number } | null;
+  /** Where that song is, while it plays. */
+  playback(p: Playback | null): void;
+  /** A song reached its end. True if the journey takes it from there (moves on to the next song). */
+  songEnded(index: number, song: number): boolean;
+}
+
+interface Channel {
+  gain: GainNode;
+  level: number;
+  stop: () => void;
+  audio?: HTMLAudioElement;
+}
+
+/** Time constant of all fades, in seconds. */
+const FADE = 0.35;
+
+/** How far the ambience drops under a song: 0 not at all, 1 silent. */
+const DUCK = 0.75;
+
+/** How long a song lasts when there is neither an mp3 to measure nor a `length`: a typical song. */
+const DEFAULT_SECONDS = 210;
+
+/** '3:42' to 222. */
+const secondsOf = (length?: string) => {
+  const m = length && /^(\d+):([0-5]\d)$/.exec(length.trim());
+  return m ? Number(m[1]) * 60 + Number(m[2]) : undefined;
+};
+
+function createNoise(ctx: AudioContext): AudioBuffer {
+  const buffer = ctx.createBuffer(2, ctx.sampleRate * 6, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = buffer.getChannelData(ch);
+    let low = 0;
+    for (let i = 0; i < data.length; i++) {
+      low = (low + 0.03 * (Math.random() * 2 - 1)) / 1.03;
+      data[i] = low * 5;
+    }
+    // Blend the end into what comes just before the loop start, so the loop does not click.
+    const seam = Math.floor(ctx.sampleRate / 2);
+    for (let i = 0; i < seam; i++) {
+      const k = i / seam;
+      const end = data.length - seam + i;
+      data[end] = data[end] * (1 - k) + data[seam - 1 - i] * k;
+    }
+  }
+  return buffer;
+}
+
+class Sound {
+  enabled = false;
+  private ctx: AudioContext | null = null;
+  private master!: GainNode;
+  private noise!: AudioBuffer;
+  private channels = new Map<string, Channel>();
+  private stops: Stop[] = [];
+  private suspendTimer = 0;
+
+  init(stops: Stop[]) {
+    this.stops = stops;
+  }
+
+  /** Browsers only allow sound after a click, so call this from a click handler. */
+  setEnabled(on: boolean) {
+    this.enabled = on;
+    clearTimeout(this.suspendTimer);
+    if (on && !this.ctx) {
+      this.ctx = new AudioContext();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = 0;
+      this.master.connect(this.ctx.destination);
+      this.noise = createNoise(this.ctx);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) this.suspend();
+        else if (this.enabled) this.resume();
+      });
+    }
+    if (!this.ctx) return;
+    if (on) this.resume();
+    else this.suspendTimer = window.setTimeout(() => this.suspend(), FADE * 5000);
+    this.master.gain.setTargetAtTime(on ? 0.8 : 0, this.ctx.currentTime, FADE);
+  }
+
+  private suspend() {
+    void this.ctx?.suspend();
+    for (const audio of this.songs) audio.pause();
+  }
+
+  private resume() {
+    void this.ctx?.resume();
+    for (const audio of this.songs) void audio.play().catch(() => undefined);
+  }
+
+  private songs = new Set<HTMLAudioElement>();
+
+  update(levels: Levels) {
+    if (this.ctx && this.enabled) this.updateChannels(levels);
+    this.updatePosition(levels);
+  }
+
+  private updateChannels(levels: Levels) {
+    this.stops.forEach((stop, i) => {
+      const weight = levels.weight(i);
+      let loudest = 0;
+      stop.songs.forEach((song, j) => {
+        if (!song.audio || !isOut(song.date)) return;
+        const level = weight === 0 ? 0 : levels.songLevel(i, j);
+        loudest = Math.max(loudest, level);
+        this.set(`${stop.slug}/${song.slug}`, weight * level, () => this.openSong(stop, song, i, j, levels));
+      });
+      // The ambience steps back while a song plays.
+      const ambience = stop.sound?.ambience;
+      if (ambience) this.set(stop.slug, weight * (1 - DUCK * loudest), () => this.openAmbience(ambience));
+    });
+  }
+
+  /**
+   * How far the song in focus is, heard or not, so the camera can glide along with it and move on
+   * when it is over. While its mp3 plays that is the mp3's position; otherwise (sound off, no mp3
+   * yet, not out yet, file missing) a clock runs on from where it was.
+   */
+  private position: { key: string; time: number; ended: boolean } | null = null;
+  private lastTick = 0;
+  /** Song lengths read from the mp3s, by URL. NaN while loading. */
+  private durations = new Map<string, number>();
+
+  private updatePosition(levels: Levels) {
+    const now = performance.now();
+    // Capped, so a hidden tab (no frames) pauses the clock instead of jumping it.
+    const dt = this.lastTick ? Math.min((now - this.lastTick) / 1000, 0.1) : 0;
+    this.lastTick = now;
+
+    const focus = levels.focus();
+    if (!focus) {
+      this.position = null;
+      levels.playback(null);
+      return;
+    }
+    const stop = this.stops[focus.index];
+    const song = stop.songs[focus.song];
+    const key = `${stop.slug}/${song.slug}`;
+    const audio = this.channels.get(key)?.audio;
+    const heard = !!audio && this.enabled && !audio.paused;
+
+    if (this.position?.key !== key) this.position = { key, time: audio ? audio.currentTime : 0, ended: false };
+    const p = this.position;
+    if (heard) p.time = audio.currentTime;
+    else if (!p.ended) p.time += dt;
+
+    const duration = audio && Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : this.durationOf(song);
+    levels.playback({ ...focus, current: Math.min(p.time, duration), duration });
+    if (!heard && !p.ended && p.time >= duration) this.finish(focus.index, focus.song, levels, audio);
+  }
+
+  /** The mp3's own length if it can be read, else the song's `length`, else a typical song. */
+  private durationOf(song: SongStop): number {
+    if (song.audio && isOut(song.date)) {
+      const url = audioUrl(song.audio);
+      if (!this.durations.has(url)) {
+        this.durations.set(url, NaN);
+        const probe = new Audio();
+        probe.preload = 'metadata';
+        probe.crossOrigin = 'anonymous';
+        probe.addEventListener('loadedmetadata', () => this.durations.set(url, probe.duration));
+        probe.src = url;
+      }
+      const measured = this.durations.get(url)!;
+      if (Number.isFinite(measured) && measured > 0) return measured;
+    }
+    return secondsOf(song.length) ?? DEFAULT_SECONDS;
+  }
+
+  /** A song is over. The journey moves on if the visitor is at it; otherwise the song starts again. */
+  private finish(index: number, number: number, levels: Levels, audio?: HTMLAudioElement) {
+    const stop = this.stops[index];
+    const key = `${stop.slug}/${stop.songs[number].slug}`;
+    const focused = this.position?.key === key;
+    if (focused) {
+      if (this.position!.ended) return;
+      this.position!.ended = true;
+    }
+    if (levels.songEnded(index, number)) return;
+    if (focused) this.position = { key, time: 0, ended: false };
+    if (audio) {
+      audio.currentTime = 0;
+      void audio.play().catch(() => undefined);
+    }
+  }
+
+  /** Opens a channel when it becomes audible, fades it, and closes it once silent. */
+  private set(key: string, level: number, open: () => Channel) {
+    let channel = this.channels.get(key);
+    if (!channel && level > 0) {
+      channel = open();
+      this.channels.set(key, channel);
+    }
+    if (!channel || channel.level === level) return;
+    channel.level = level;
+    channel.gain.gain.setTargetAtTime(level * level, this.ctx!.currentTime, FADE);
+    if (level === 0) {
+      this.channels.delete(key);
+      setTimeout(channel.stop, FADE * 5000);
+    }
+  }
+
+  private channel(): { gain: GainNode; cleanup: (() => void)[] } {
+    const gain = this.ctx!.createGain();
+    gain.gain.value = 0;
+    gain.connect(this.master);
+    return { gain, cleanup: [() => gain.disconnect()] };
+  }
+
+  private openSong(stop: Stop, song: SongStop, index: number, number: number, levels: Levels): Channel {
+    const { gain, cleanup } = this.channel();
+    const url = audioUrl(song.audio!);
+    const audio = new Audio();
+    // Production audio comes from another domain. Without CORS the Web Audio graph only gets silence.
+    audio.crossOrigin = 'anonymous';
+    audio.src = url;
+    audio.addEventListener('ended', () => this.finish(index, number, levels, audio));
+    this.ctx!.createMediaElementSource(audio).connect(gain);
+    this.songs.add(audio);
+    audio.play().catch((e) => console.warn(`[sound] ${stop.slug}/${song.slug}: cannot play ${url}`, e));
+    cleanup.push(() => {
+      this.songs.delete(audio);
+      audio.pause();
+      audio.removeAttribute('src');
+    });
+    return { gain, level: 0, stop: () => cleanup.forEach((f) => f()), audio };
+  }
+
+  private openAmbience(kind: Ambience): Channel {
+    const { gain, cleanup } = this.channel();
+    cleanup.push(this.ambience(kind, gain));
+    return { gain, level: 0, stop: () => cleanup.forEach((f) => f()) };
+  }
+
+  /** Filtered noise with slow movement, plus a drone for space and storms. */
+  private ambience(kind: Ambience, out: AudioNode): () => void {
+    const ctx = this.ctx!;
+    const sources: AudioScheduledSourceNode[] = [];
+
+    /** Volume that swells and fades once every `seconds`. */
+    const swell = (volume: number, sway: number, seconds: number): GainNode => {
+      const amp = ctx.createGain();
+      amp.gain.value = volume;
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 1 / seconds;
+      const depth = ctx.createGain();
+      depth.gain.value = volume * sway;
+      lfo.connect(depth).connect(amp.gain);
+      lfo.start();
+      sources.push(lfo);
+      amp.connect(out);
+      return amp;
+    };
+    const noise = (type: BiquadFilterType, freq: number, volume: number, sway: number, seconds: number) => {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.value = freq;
+      src.connect(filter).connect(swell(volume, sway, seconds));
+      src.start(0, Math.random() * 5);
+      sources.push(src);
+    };
+    const drone = (freq: number, volume: number, seconds: number) => {
+      const osc = ctx.createOscillator();
+      osc.frequency.value = freq;
+      osc.connect(swell(volume, 0.6, seconds));
+      osc.start();
+      sources.push(osc);
+    };
+
+    switch (kind) {
+      case 'wind':
+        noise('bandpass', 320, 0.8, 0.5, 11);
+        noise('bandpass', 760, 0.4, 0.8, 7);
+        break;
+      case 'sea':
+        noise('lowpass', 420, 0.7, 0.6, 9);
+        noise('highpass', 900, 0.5, 0.9, 9);
+        noise('bandpass', 600, 0.3, 0.9, 6.3);
+        break;
+      case 'void':
+        noise('lowpass', 130, 0.6, 0.4, 17);
+        drone(55, 0.1, 13);
+        drone(82.6, 0.07, 19);
+        drone(110.4, 0.04, 23);
+        break;
+      case 'storm':
+        noise('lowpass', 240, 1, 0.5, 8);
+        noise('bandpass', 980, 0.35, 0.95, 5);
+        drone(49, 0.08, 15);
+        break;
+    }
+    return () => sources.forEach((s) => s.stop());
+  }
+}
+
+export const sound = new Sound();

@@ -1,0 +1,19 @@
+# Gotchas
+
+Things that cost time once, or would have. Newest first. Format: date, what happened, what to do. Keep under 150 lines: merge or delete entries that stopped being true.
+
+## 2026-12-16 Anything timed on the audio does nothing without audio
+
+The first version of the song glide only ran while an mp3 was actually playing. The placeholder songs have no mp3 and visitors may keep sound off, so on Damir's machine the camera just stood still. Anything that follows a song (camera, moving on) must also work on the clock in `sound.ts`, and be tested with sound off and without mp3s.
+
+## 2026-12-16 Cross-origin audio through Web Audio is silent without CORS
+
+Songs play through `createMediaElementSource`. For audio from another domain (the storage account), the browser feeds Web Audio silence unless the `<audio>` element has `crossOrigin = 'anonymous'` set before `src`, and the storage answers with CORS headers for the site's origin. There is no error, only silence. `sound.ts` sets the attribute; the origin list is in `infra/main.bicep` (`extraOrigins` for custom domains).
+
+## 2026-12-16 Headless screenshots need patience
+
+Checking the site in headless Chrome works with `--use-angle=swiftshader --enable-unsafe-swiftshader`, but software WebGL is slow: a jump to another world can take well over 10 seconds to finish. For screenshots, open each `/#album/song` link in a fresh page, click "Enter without sound", and wait about 6 seconds, instead of hopping between worlds in one page.
+
+## 2026-12-16 git through the Claude desktop shell leaves lock files
+
+In a Claude desktop session working on this folder over the device shell, deleting files is off until the user allows it, and git deletes its own `.lock` files. git commit, pull or checkout then leave `.git/*.lock` behind and the next git command fails with "File exists". Run git yourself, or allow deletion for the folder first.

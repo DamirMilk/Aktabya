@@ -1,0 +1,76 @@
+import { lazy, Suspense, useContext, useEffect, useMemo, type ComponentType } from 'react';
+import { createPortal, useFrame } from '@react-three/fiber';
+import * as THREE from 'three';
+import { Sky } from '../kit/Sky';
+import { journey } from './journey';
+import { WorldContext } from './worldContext';
+import type { Stop } from './types';
+
+export interface WorldFrame {
+  /** Seconds since the page opened. */
+  time: number;
+  dt: number;
+  /** 0 when the visitor arrives at this release, 1 when they leave it. */
+  progress: number;
+  camera: THREE.PerspectiveCamera;
+}
+
+/** useFrame for release scenes: only runs while the world is on screen. */
+export function useWorldFrame(callback: (frame: WorldFrame) => void) {
+  const { index } = useContext(WorldContext)!;
+  useFrame((_, dt) => {
+    const world = journey.worlds.get(index);
+    if (!world || journey.weight(index) === 0) return;
+    callback({ time: journey.time, dt: Math.min(dt, 0.1), progress: journey.progress(index), camera: world.camera });
+  });
+}
+
+const scenes = new Map<string, ComponentType>();
+
+function sceneOf(stop: Stop): ComponentType {
+  let scene = scenes.get(stop.slug);
+  if (!scene) {
+    scene = lazy(stop.scene);
+    scenes.set(stop.slug, scene);
+  }
+  return scene;
+}
+
+/** One release: its own scene, camera, sky, light and fog. Nothing leaks into the next one. */
+export function World({ stop, index }: { stop: Stop; index: number }) {
+  const { atmosphere } = stop;
+  const Scene = sceneOf(stop);
+
+  const { scene, camera } = useMemo(() => {
+    const s = new THREE.Scene();
+    // Only switches fog on in the materials; colour and density come from the atmosphere.
+    s.fog = new THREE.FogExp2(0xffffff, 1);
+    return { scene: s, camera: new THREE.PerspectiveCamera(55, 1, 0.3, 6000) };
+  }, []);
+
+  useEffect(() => {
+    journey.worlds.set(index, { scene, camera, stop });
+    return () => void journey.worlds.delete(index);
+  }, [index, scene, camera, stop]);
+
+  const context = useMemo(() => ({ index, atmosphere }), [index, atmosphere]);
+
+  return createPortal(
+    <WorldContext.Provider value={context}>
+      <Sky />
+      <hemisphereLight
+        args={[atmosphere.sky.zenith, atmosphere.sky.ground ?? atmosphere.sky.horizon, 1.6 * (atmosphere.ambient ?? 1)]}
+      />
+      <directionalLight
+        position={atmosphere.sun.direction}
+        color={atmosphere.sun.color}
+        intensity={atmosphere.sun.intensity ?? 2}
+      />
+      <Suspense fallback={null}>
+        <Scene />
+      </Suspense>
+    </WorldContext.Provider>,
+    scene,
+    { camera },
+  );
+}

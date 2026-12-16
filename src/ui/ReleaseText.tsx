@@ -1,0 +1,101 @@
+import type { CSSProperties, ReactNode } from 'react';
+import { Color } from 'three';
+import { journey } from '../engine/journey';
+import { isOut } from '../engine/releases';
+import type { ReleaseLink, SongStop, Stop } from '../engine/types';
+import { Lettering } from './Lettering';
+
+const TYPES = { single: 'Single', ep: 'EP', lp: 'Album' } as const;
+
+const formatDate = (iso: string) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+
+const when = (date: string) => `${isOut(date) ? 'Released' : 'Out'} ${formatDate(date)}`;
+
+/** A soft patch behind the text in the world's own sky: the dark end under light ink, the bright end under dark ink. */
+function scrimOf({ ink, atmosphere: { sky } }: Stop): string {
+  const luminance = (hex: string) => {
+    const c = new Color(hex);
+    return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  };
+  const [dark, bright] = [sky.zenith, sky.horizon].sort((a, b) => luminance(a) - luminance(b));
+  return luminance(ink) > 0.3 ? dark : bright;
+}
+
+interface CardProps {
+  stop: Stop;
+  visible: boolean;
+  facts: string[];
+  title: string;
+  tagline?: string;
+  links?: ReleaseLink[];
+  children?: ReactNode;
+}
+
+function Card({ stop, visible, facts, title, tagline, links, children }: CardProps) {
+  return (
+    <div className="release" data-align={stop.align ?? 'left'} data-visible={visible} inert={!visible} style={{ '--scrim': scrimOf(stop) } as CSSProperties}>
+      <p className="facts">
+        {facts.map((f) => (
+          <span key={f}>{f}</span>
+        ))}
+      </p>
+      <Lettering as="h2" text={title} visible={visible} {...stop.lettering} />
+      {tagline && <p className="tagline">{tagline}</p>}
+
+      {!!links?.length && (
+        <ul className="links">
+          {links.map((l) => (
+            <li key={l.label}>
+              {l.href ? (
+                <a className="button" href={l.href} target="_blank" rel="noreferrer">
+                  {l.label}
+                </a>
+              ) : (
+                <span className="button" aria-disabled="true" title="Link not added yet">
+                  {l.label}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {children}
+    </div>
+  );
+}
+
+/** The world's own text, shown when you arrive: what the record is, and the songs in it so far. */
+export function AlbumText({ stop, index, visible }: { stop: Stop; index: number; visible: boolean }) {
+  return (
+    <Card stop={stop} visible={visible} facts={[TYPES[stop.type], when(stop.date)]} title={stop.title} tagline={stop.tagline} links={stop.links}>
+      {stop.songs.length > 1 && (
+        <details className="tracks">
+          <summary>{stop.songs.length} songs</summary>
+          <ol>
+            {stop.songs.map((s, j) => (
+              <li key={s.slug} value={s.number}>
+                <a
+                  href={`#${stop.slug}/${s.slug}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    journey.goTo(index, j);
+                  }}
+                >
+                  {s.title}
+                </a>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+    </Card>
+  );
+}
+
+/** Shown while the camera stands at a song. */
+export function SongText({ stop, song, visible }: { stop: Stop; song: SongStop; visible: boolean }) {
+  return (
+    <Card stop={stop} visible={visible} facts={[`${song.number}. ${stop.title}`, when(song.date)]} title={song.title} tagline={song.tagline} links={song.links} />
+  );
+}

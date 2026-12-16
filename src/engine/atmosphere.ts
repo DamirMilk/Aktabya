@@ -1,0 +1,114 @@
+import * as THREE from 'three';
+import type { Atmosphere } from './types';
+
+/**
+ * The trick that makes a world feel like one place: fog takes its colour from the sky
+ * behind it. A far hill fades into exactly the sky it stands in front of, sunlit side included.
+ *
+ * Three's own fog is one flat colour, so its shader chunks are replaced here, once, for every
+ * built-in material. A GLTF model dropped into a scene gets the right haze without any setup.
+ */
+
+/** One shared set. Stage fills it just before it renders a world. */
+export const atmosphereUniforms = {
+  uZenith: { value: new THREE.Color() },
+  uHorizon: { value: new THREE.Color() },
+  uGround: { value: new THREE.Color() },
+  uSunColor: { value: new THREE.Color() },
+  uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+  uSunGlow: { value: 1 },
+  uSkyFalloff: { value: 3 },
+  uFogDensity: { value: 0 },
+  uFogFalloff: { value: 0.025 },
+  uFogDrift: { value: 0 },
+  uTime: { value: 0 },
+};
+
+export const noiseGLSL = /* glsl */ `
+// One random value per whole-number cell. Integers, because float hashes round differently
+// from one cell to the next on some GPUs, which shows up as hard edges in the noise.
+float hash13(vec3 p){
+  uvec3 q = uvec3(ivec3(floor(p))) * uvec3(1597334673u, 3812015801u, 2798796415u);
+  uint n = (q.x ^ q.y ^ q.z) * 1597334673u;
+  n = (n ^ (n >> 15)) * 2246822519u;
+  return float(n ^ (n >> 13)) / 4294967295.;
+}
+float vnoise(vec3 p){
+  vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+  return mix(
+    mix(mix(hash13(i), hash13(i+vec3(1,0,0)), f.x), mix(hash13(i+vec3(0,1,0)), hash13(i+vec3(1,1,0)), f.x), f.y),
+    mix(mix(hash13(i+vec3(0,0,1)), hash13(i+vec3(1,0,1)), f.x), mix(hash13(i+vec3(0,1,1)), hash13(i+vec3(1,1,1)), f.x), f.y),
+    f.z);
+}
+float fbm(vec3 p){ float a = .5, s = 0.; for(int i=0;i<5;i++){ s += a*vnoise(p); p = p*2.03 + 17.1; a *= .5; } return s; }
+`;
+
+/** Include this in your own shaders, then call skyColor(direction) or haze(color, worldPosition - cameraPosition). */
+export const atmosphereGLSL = /* glsl */ `
+uniform vec3 uZenith, uHorizon, uGround, uSunColor, uSunDir;
+uniform float uSunGlow, uSkyFalloff, uFogDensity, uFogFalloff, uFogDrift, uTime;
+${noiseGLSL}
+vec3 skyColor(vec3 d){
+  vec3 far = d.y > 0. ? uZenith : uGround;
+  vec3 c = mix(uHorizon, far, 1. - exp(-abs(d.y) * uSkyFalloff));
+  float s = max(dot(d, uSunDir), 0.);
+  return c + uSunColor * uSunGlow * (.22 * pow(s, 5.) + .55 * pow(s, 70.));
+}
+vec3 haze(vec3 color, vec3 ray){
+  float dist = max(length(ray), 1e-3);
+  vec3 d = ray / dist;
+  // Fog that is dense at the ground and thins with height, integrated along the ray.
+  float k = d.y * uFogFalloff;
+  float path = abs(k * dist) < 1e-3 ? dist : (1. - exp(-k * dist)) / k;
+  float amount = uFogDensity * exp(-cameraPosition.y * uFogFalloff) * path;
+  if (uFogDrift > 0.) {
+    vec3 p = (cameraPosition + ray) * .013 + vec3(uTime * .035, 0., uTime * .02);
+    float bank = vnoise(p) * .65 + vnoise(p * 2.7) * .35;
+    amount *= mix(1., .25 + 3. * bank * bank, uFogDrift);
+  }
+  return mix(color, skyColor(normalize(vec3(d.x, max(d.y, 0.), d.z))), 1. - exp(-amount));
+}
+`;
+
+let installed = false;
+
+export function installAtmosphere(): void {
+  if (installed) return;
+  installed = true;
+
+  // Through view space, so it also covers instanced and skinned meshes.
+  THREE.ShaderChunk.fog_pars_vertex = `#ifdef USE_FOG
+    varying vec3 vFogRay;
+  #endif`;
+  THREE.ShaderChunk.fog_vertex = `#ifdef USE_FOG
+    vFogRay = (vec4(mvPosition.xyz, 0.) * viewMatrix).xyz;
+  #endif`;
+  THREE.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
+    varying vec3 vFogRay;
+    ${atmosphereGLSL}
+  #endif`;
+  THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
+    gl_FragColor.rgb = haze(gl_FragColor.rgb, vFogRay);
+  #endif`;
+
+  // Every material compiles with the shared uniforms. If you write your own
+  // onBeforeCompile, start it with Object.assign(shader.uniforms, atmosphereUniforms).
+  THREE.Material.prototype.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, atmosphereUniforms);
+  };
+}
+
+export function applyAtmosphere(a: Atmosphere, time: number): void {
+  const u = atmosphereUniforms;
+  u.uZenith.value.set(a.sky.zenith);
+  u.uHorizon.value.set(a.sky.horizon);
+  u.uGround.value.set(a.sky.ground ?? a.sky.horizon);
+  u.uSkyFalloff.value = a.sky.falloff ?? 3;
+  u.uSunColor.value.set(a.sun.color);
+  u.uSunDir.value.set(...a.sun.direction).normalize();
+  u.uSunGlow.value = a.sun.glow ?? 1;
+  u.uFogDensity.value = a.fog?.density ?? 0.004;
+  u.uFogFalloff.value = 1 / (a.fog?.height ?? 40);
+  u.uFogDrift.value = a.fog?.drift ?? 0;
+  u.uTime.value = time;
+}

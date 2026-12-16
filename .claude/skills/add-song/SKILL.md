@@ -1,0 +1,30 @@
+---
+name: add-song
+description: Add a song to an AKTABYA album, with its audio and its camera stop in the album's world. Use when the user wants to add, release, announce or tease a song, change a song's text, links or date, or move where the camera stops for a song.
+---
+
+# Add a song
+
+Read `ai/knowledge/content-model.md` first.
+
+1. **Pin down the facts.** Album folder (`ls src/releases`), song title, release date. A future date is fine: the song shows as "Out <date>" and its audio stays silent until then. Ask for what is missing; do not invent titles or dates.
+
+2. **Create the file.**
+   ```
+   npm run add-song -- <album> "<Title>" <YYYY-MM-DD>
+   ```
+   It picks the next track number and prints where the mp3 goes. If the track belongs earlier in the album, rename the file's number prefix; the link is the part after the number and does not change.
+
+3. **Audio.** The mp3 goes at `public/audio/<album>/<NN-slug>.mp3` with exactly that name. If the user gave a file with another name, copy it to that name. Uncomment the `audio:` line in the song file. Never put audio anywhere else.
+
+4. **Texts and links.** Fill `tagline` and `links` from what the user gave. A link without `href` shows as a dimmed button, which is right for "coming soon".
+
+5. **Camera stop.** Without `view` the stop sits on the straight line between its neighbours, which can cut through a hill. Place it:
+   - `npm run dev`, open `/#<album>/<slug>`, look at the stop.
+   - If you can drive a browser: fly with F (WASD, Q/E, drag), press K, read the copied view from the console (`[camera] {...}`), paste it as `view:`.
+   - If you cannot: propose a `view` from the neighbouring songs' views and the scene's free corridor in `Scene.tsx`, then ask the user to check it with F and K.
+   - Add `via` points only when the straight flight from the previous stop crosses terrain or objects.
+
+6. **Check.** `npm test`, `npm run build`, then look at `/#<album>/<slug>`: the text reads against the sky, the camera is not inside anything, the previous and next stops still look right.
+
+7. **Publish.** Commit the song file and the mp3 together and push to `main`. The pipeline uploads the audio before it publishes the site.

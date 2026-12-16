@@ -1,0 +1,40 @@
+import { startTransition, Suspense, useContext, useRef, useState, type ReactNode } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { freeCamera } from '../engine/freeCamera';
+import { journey } from '../engine/journey';
+import { WorldContext } from '../engine/worldContext';
+import { zoneWanted, type ZoneArea } from '../engine/zones';
+
+interface Props extends Partial<ZoneArea> {
+  center: ZoneArea['center'];
+  children: ReactNode;
+}
+
+/**
+ * Part of a big world that only exists while the camera is near, or on its way there. What is in it
+ * can show up a moment late, so keep `reach` well beyond what the fog lets you see.
+ *
+ * Keep real lights (a Boat with a lantern) outside zones: when the number of lights in a world
+ * changes, Three.js recompiles every lit material and the picture stalls.
+ */
+export function Zone({ center, reach = 600, children }: Props) {
+  const { index } = useContext(WorldContext)!;
+  const wanted = (built: boolean) => {
+    const eyes = journey.eyes(index);
+    const free = freeCamera.active && index === journey.route.active && journey.worlds.get(index);
+    if (free) eyes.push(free.camera.position.toArray());
+    return zoneWanted({ center, reach }, eyes, built);
+  };
+  const [built, setBuilt] = useState(() => wanted(false));
+  const latest = useRef(built);
+
+  // Not useWorldFrame: a neighbouring world gets ready while it is still out of sight.
+  useFrame(() => {
+    const next = wanted(latest.current);
+    if (next === latest.current) return;
+    latest.current = next;
+    startTransition(() => setBuilt(next));
+  });
+
+  return built && <Suspense fallback={null}>{children}</Suspense>;
+}

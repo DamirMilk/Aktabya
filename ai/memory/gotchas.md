@@ -2,6 +2,10 @@
 
 Things that cost time once, or would have. Newest first. Format: date, what happened, what to do. Keep under 150 lines: merge or delete entries that stopped being true.
 
+## 2026-12-16 A light inside a Zone stalls the picture when the zone comes or goes
+
+Three.js builds the number of lights into every lit shader. When a zone with the lantern boat (a `pointLight`) was unmounted, all lit materials recompiled: one frame of 130-150 ms, only the first time, so easy to miss. Keep real lights outside zones, so their number never changes. Glows and lit windows are emissive shapes.
+
 ## 2026-12-16 Optimized models are cut off at 1 unit if you transform their points
 
 `optimize-model` stores points as whole numbers that only hold -1 to 1, with the real size in the model's matrix. `geometry.applyMatrix4` on that turned a 6 m box into a 2 m one, without an error. Use `bake()` in `src/kit/bake.ts`, which makes floats of them first. `Model` is not affected.

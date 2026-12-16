@@ -9,7 +9,7 @@ import { journey, useJourney, type LiveWorld } from './journey';
 import { clamp } from './route';
 import { sound } from './sound';
 import { transitions } from './transitions';
-import { World } from './World';
+import { lightWorld, World } from './World';
 import type { Stop } from './types';
 
 /** Renders the one or two visible worlds to textures and combines them into the final picture. */
@@ -109,8 +109,7 @@ function placeCamera({ camera }: LiveWorld, index: number, aspect: number, side:
   }
 
   const self = journey.selfJump;
-  const at = self && side === 'from' ? self.at : journey.cameraAt(index);
-  const shot = sampleCamera(journey.shots[index], at);
+  const shot = sampleCamera(journey.shots[index], journey.cameraAtSide(index, side));
   const still = journey.reducedMotion;
   const { from, to, mix } = journey.route;
 
@@ -219,33 +218,34 @@ function Compositor() {
     const aspect = state.size.width / state.size.height;
 
     const draw = (index: number, into: THREE.WebGLRenderTarget, side: 'from' | 'to' | null) => {
+      const mood = journey.moodAt(index, journey.cameraAtSide(index, side));
       into.setSize(size.x, size.y);
       gl.setRenderTarget(into);
       const world = journey.worlds.get(index);
       if (world) {
         if (side) placeCamera(world, index, aspect, side);
-        applyAtmosphere(world.stop.atmosphere, journey.time);
+        applyAtmosphere(mood, journey.time);
+        if (journey.moods[index].length > 1) lightWorld(world, mood);
         gl.render(world.scene, world.camera);
       } else {
         gl.clear();
       }
+      return mood;
     };
 
     // Repeating an album draws its world twice: as the camera left it and as it arrives again.
-    draw(from, rig.from, self ? 'from' : null);
-    if (blending) draw(to, rig.to, self ? 'to' : null);
+    const a = draw(from, rig.from, self ? 'from' : null);
+    const b = blending ? draw(to, rig.to, self ? 'to' : null) : a;
     gl.setRenderTarget(null);
 
-    const a = journey.stops[from].atmosphere;
-    const b = journey.stops[to].atmosphere;
     const blend = (x: number, y: number) => x + (y - x) * mix;
     u.tFrom.value = rig.from.texture;
     u.tTo.value = rig.to.texture;
     u.uMix.value = blending ? Math.max(mix, 1e-4) : 0;
     u.uClock.value = journey.time;
     u.uDefocus.value = journey.defocus;
-    u.uExposure.value = blend(a.exposure ?? 1, b.exposure ?? 1);
-    u.uGrain.value = blend(a.grain ?? 0.05, b.grain ?? 0.05);
+    u.uExposure.value = blend(a.exposure, b.exposure);
+    u.uGrain.value = blend(a.grain, b.grain);
     if (blending) {
       const t = transitions[journey.stops[to].arrival ?? 'mist'];
       const still = journey.reducedMotion;
@@ -256,7 +256,7 @@ function Compositor() {
       u.uRim.value = still ? 0 : t.rim;
       u.uRimColor.value.set(t.rimColor);
       if (t.veilColor) u.uVeilColor.value.set(t.veilColor);
-      else u.uVeilColor.value.set(a.sky.horizon).lerp(rig.tint.set(b.sky.horizon), mix);
+      else u.uVeilColor.value.fromArray(a.horizon).lerp(rig.tint.fromArray(b.horizon), mix);
     }
     gl.render(rig.scene, rig.camera);
   }, 1);

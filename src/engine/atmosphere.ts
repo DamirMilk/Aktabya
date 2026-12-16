@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Atmosphere } from './types';
+import type { Mood } from './mood';
 
 /**
  * The trick that makes a world feel like one place: fog takes its colour from the sky
@@ -20,7 +20,11 @@ export const atmosphereUniforms = {
   uSkyFalloff: { value: 3 },
   uFogDensity: { value: 0 },
   uFogFalloff: { value: 0.025 },
+  uFogBase: { value: 0 },
   uFogDrift: { value: 0 },
+  uStars: { value: 0 },
+  uClouds: { value: 0 },
+  uDisc: { value: 1 },
   uTime: { value: 0 },
 };
 
@@ -46,7 +50,7 @@ float fbm(vec3 p){ float a = .5, s = 0.; for(int i=0;i<5;i++){ s += a*vnoise(p);
 /** Include this in your own shaders, then call skyColor(direction) or haze(color, worldPosition - cameraPosition). */
 export const atmosphereGLSL = /* glsl */ `
 uniform vec3 uZenith, uHorizon, uGround, uSunColor, uSunDir;
-uniform float uSunGlow, uSkyFalloff, uFogDensity, uFogFalloff, uFogDrift, uTime;
+uniform float uSunGlow, uSkyFalloff, uFogDensity, uFogFalloff, uFogBase, uFogDrift, uTime;
 ${noiseGLSL}
 vec3 skyColor(vec3 d){
   vec3 far = d.y > 0. ? uZenith : uGround;
@@ -57,10 +61,10 @@ vec3 skyColor(vec3 d){
 vec3 haze(vec3 color, vec3 ray){
   float dist = max(length(ray), 1e-3);
   vec3 d = ray / dist;
-  // Fog that is dense at the ground and thins with height, integrated along the ray.
+  // Fog that is dense at its base and thins with height, integrated along the ray.
   float k = d.y * uFogFalloff;
   float path = abs(k * dist) < 1e-3 ? dist : (1. - exp(-k * dist)) / k;
-  float amount = uFogDensity * exp(-cameraPosition.y * uFogFalloff) * path;
+  float amount = uFogDensity * exp(-(cameraPosition.y - uFogBase) * uFogFalloff) * path;
   if (uFogDrift > 0.) {
     vec3 p = (cameraPosition + ray) * .013 + vec3(uTime * .035, 0., uTime * .02);
     float bank = vnoise(p) * .65 + vnoise(p * 2.7) * .35;
@@ -98,17 +102,21 @@ export function installAtmosphere(): void {
   };
 }
 
-export function applyAtmosphere(a: Atmosphere, time: number): void {
+export function applyAtmosphere(m: Mood, time: number): void {
   const u = atmosphereUniforms;
-  u.uZenith.value.set(a.sky.zenith);
-  u.uHorizon.value.set(a.sky.horizon);
-  u.uGround.value.set(a.sky.ground ?? a.sky.horizon);
-  u.uSkyFalloff.value = a.sky.falloff ?? 3;
-  u.uSunColor.value.set(a.sun.color);
-  u.uSunDir.value.set(...a.sun.direction).normalize();
-  u.uSunGlow.value = a.sun.glow ?? 1;
-  u.uFogDensity.value = a.fog?.density ?? 0.004;
-  u.uFogFalloff.value = 1 / (a.fog?.height ?? 40);
-  u.uFogDrift.value = a.fog?.drift ?? 0;
+  u.uZenith.value.fromArray(m.zenith);
+  u.uHorizon.value.fromArray(m.horizon);
+  u.uGround.value.fromArray(m.ground);
+  u.uSkyFalloff.value = m.falloff;
+  u.uStars.value = m.stars;
+  u.uClouds.value = m.clouds;
+  u.uSunColor.value.fromArray(m.sunColor);
+  u.uSunDir.value.fromArray(m.sunDirection);
+  u.uSunGlow.value = m.glow;
+  u.uDisc.value = m.disc;
+  u.uFogDensity.value = m.density;
+  u.uFogFalloff.value = 1 / m.height;
+  u.uFogBase.value = m.base;
+  u.uFogDrift.value = m.drift;
   u.uTime.value = time;
 }

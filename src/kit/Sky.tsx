@@ -1,23 +1,13 @@
-import { useContext } from 'react';
 import * as THREE from 'three';
 import { atmosphereGLSL } from '../engine/atmosphere';
-import { WorldContext } from '../engine/worldContext';
 import { useShader } from './useShader';
 
-/** Gradient, sun, clouds and stars, all from the release's atmosphere. World adds it, you never have to. */
+/** Gradient, sun, clouds and stars, all from the atmosphere uniforms. World adds it, you never have to. */
 export function Sky() {
-  const { atmosphere } = useContext(WorldContext)!;
-  const { sky, sun } = atmosphere;
-
   const material = useShader(
     () => ({
       side: THREE.BackSide,
       depthWrite: false,
-      uniforms: {
-        uStars: { value: sky.stars ?? 0 },
-        uClouds: { value: sky.clouds ?? 0 },
-        uDisc: { value: sun.disc ?? 1 },
-      },
       vertexShader: /* glsl */ `
         varying vec3 vDir;
         void main(){
@@ -60,7 +50,7 @@ export function Sky() {
           gl_FragColor = vec4(c, 1.);
         }`,
     }),
-    [sky, sun],
+    [],
   );
 
   return (

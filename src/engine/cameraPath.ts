@@ -7,13 +7,16 @@ export interface CameraSample {
   roll: number;
 }
 
-type Key = (s: Shot) => number;
+/** Anything placed along the camera's way: 0 arriving in a world, 1 leaving it. */
+interface Placed {
+  at: number;
+}
 
 /**
  * Smooth curve through all shots (cubic Hermite, non-uniform spacing), so the camera
  * never stops dead on a keyframe. Tangents are clamped so it does not overshoot either.
  */
-function curve(shots: Shot[], i: number, t: number, key: Key): number {
+function curve<T extends Placed>(shots: T[], i: number, t: number, key: (s: T) => number): number {
   const a = shots[i];
   const b = shots[i + 1];
   const slope = (k: number): number => {
@@ -34,16 +37,21 @@ function curve(shots: Shot[], i: number, t: number, key: Key): number {
   );
 }
 
-export function sampleCamera(shots: Shot[], at: number): CameraSample {
+/** Reads any number off the keyframes at one point of the way. Outside them the first or last one holds. */
+export function sampler<T extends Placed>(shots: T[], at: number): (key: (s: T) => number) => number {
   const last = shots.length - 1;
   let i = 0;
   while (i < last - 1 && at >= shots[i + 1].at) i++;
 
-  const pick = (key: Key): number => {
+  return (key) => {
     if (last === 0 || at <= shots[0].at) return key(shots[0]);
     if (at >= shots[last].at) return key(shots[last]);
     return curve(shots, i, (at - shots[i].at) / (shots[i + 1].at - shots[i].at), key);
   };
+}
+
+export function sampleCamera(shots: Shot[], at: number): CameraSample {
+  const pick = sampler(shots, at);
   const vec = (key: (s: Shot) => Vec3): Vec3 => [
     pick((s) => key(s)[0]),
     pick((s) => key(s)[1]),

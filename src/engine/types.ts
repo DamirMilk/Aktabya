@@ -47,6 +47,8 @@ export interface Atmosphere {
     density?: number;
     /** Metres over which fog thins out with height. Default 40. */
     height?: number;
+    /** Height at which fog has its full `density`: thinner above, thicker below. Default 0. */
+    base?: number;
     /** 0 = even, 1 = broken, drifting banks. Default 0. */
     drift?: number;
   };
@@ -55,6 +57,16 @@ export interface Atmosphere {
   /** Final brightness. Default 1. */
   exposure?: number;
   /** Film grain. Default 0.05. */
+  grain?: number;
+}
+
+/** What one song changes about its album's atmosphere. Anything left out stays the album's. */
+export interface AtmosphereChange {
+  sky?: Partial<Atmosphere['sky']>;
+  sun?: Partial<Atmosphere['sun']>;
+  fog?: Atmosphere['fog'];
+  ambient?: number;
+  exposure?: number;
   grain?: number;
 }
 
@@ -85,6 +97,8 @@ export interface Song {
   view?: View;
   /** Places the camera passes on its way here from the stop before. */
   via?: View[];
+  /** Light and air at this song, where they differ from the album's. Blends with the stops around it as the camera moves. */
+  atmosphere?: AtmosphereChange;
 }
 
 /** An album (or EP, or single): one world, with its songs as stops inside it. */

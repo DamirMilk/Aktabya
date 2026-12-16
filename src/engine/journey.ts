@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react';
 import type * as THREE from 'three';
-import { checkShots } from './cameraPath';
+import { checkShots, sampleCamera } from './cameraPath';
 import { atOf, focusOf, glideEnd, layoutOf, shotsOf, songLevel, type Layout } from './layout';
+import { moodAt, moodKeys, type Mood, type MoodKey } from './mood';
 import { boundaries, clamp, locate, progressOf, type RouteState } from './route';
-import type { Shot, Stop } from './types';
+import type { Shot, Stop, Vec3 } from './types';
 
 /**
  * Where the visitor is. Changes every frame, so it lives outside React;
@@ -14,6 +15,8 @@ export interface LiveWorld {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   stop: Stop;
+  fill: THREE.HemisphereLight;
+  sun: THREE.DirectionalLight;
 }
 
 interface Published {
@@ -46,12 +49,15 @@ class Journey {
   stops: Stop[] = [];
   layouts: Layout[] = [];
   shots: Shot[][] = [];
+  moods: MoodKey[][] = [];
   bounds: number[] = [0];
   worlds = new Map<number, LiveWorld>();
 
   route: RouteState = { from: 0, to: 0, mix: 0, active: 0 };
   /** Smoothed scroll, in screens, measured at the middle of the viewport. */
   centre = 0.5;
+  /** Where `centre` is going: the scroll itself, not smoothed. */
+  private heading = 0.5;
   pointer = { x: 0, y: 0, sx: 0, sy: 0 };
   /** 1 behind the entry screen, 0 after it. */
   defocus = 1;
@@ -90,6 +96,7 @@ class Journey {
       checkShots(stop.slug, shots);
       return shots;
     });
+    this.moods = stops.map((stop, i) => moodKeys(stop, this.layouts[i], i === 0, i === stops.length - 1));
     this.bounds = boundaries(this.layouts.map((l) => l.length));
   }
 
@@ -105,7 +112,8 @@ class Journey {
   update(dt: number) {
     this.time += dt;
     const ease = (rate: number) => 1 - Math.exp(-dt * rate);
-    this.centre += (this.scrollCentre() - this.centre) * (this.reducedMotion ? 1 : ease(5));
+    this.heading = this.scrollCentre();
+    this.centre += (this.heading - this.centre) * (this.reducedMotion ? 1 : ease(5));
 
     const p = this.pointer;
     p.sx += (p.x - p.sx) * ease(2.5);
@@ -179,6 +187,27 @@ class Journey {
   /** Where the camera of world `index` is on its path: the scroll, plus the glide while a song plays. */
   cameraAt(index: number) {
     return this.progress(index) + (index === this.glideWorld ? this.glide : 0);
+  }
+
+  /** `cameraAt`, except for the side of a self-jump the camera is leaving from. */
+  cameraAtSide(index: number, side: 'from' | 'to' | null) {
+    return this.selfJump && side === 'from' ? this.selfJump.at : this.cameraAt(index);
+  }
+
+  /** Light and air at a point on a world's way. */
+  moodAt(index: number, at: number): Mood {
+    return moodAt(this.moods[index], at);
+  }
+
+  /**
+   * Every place world `index` is seen from now, plus the place a scroll or jump is taking the camera
+   * to, so a Zone there starts building before the camera arrives.
+   */
+  eyes(index: number): Vec3[] {
+    const ats = [this.cameraAt(index)];
+    if (this.selfJump) ats.push(this.selfJump.at);
+    if (this.selfJump || index !== this.jump?.from) ats.push(progressOf(this.bounds, index, this.heading));
+    return ats.map((at) => sampleCamera(this.shots[index], at).position);
   }
 
   /** The song the camera stands at, for the sound. */
@@ -259,6 +288,7 @@ class Journey {
     const centre = this.centreOf(index, song);
     const max = document.documentElement.scrollHeight - innerHeight;
     this.quietUntil = performance.now() + 200;
+    this.heading = centre;
     scrollTo({ top: ((centre - 0.5) / (this.total - 1)) * max, behavior: 'instant' });
     if (index === from && !instant && !transition) return;
     this.centre = centre;

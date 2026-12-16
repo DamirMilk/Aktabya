@@ -2,6 +2,10 @@
 
 Things that cost time once, or would have. Newest first. Format: date, what happened, what to do. Keep under 150 lines: merge or delete entries that stopped being true.
 
+## 2026-12-16 Optimized models are cut off at 1 unit if you transform their points
+
+`optimize-model` stores points as whole numbers that only hold -1 to 1, with the real size in the model's matrix. `geometry.applyMatrix4` on that turned a 6 m box into a 2 m one, without an error. Use `bake()` in `src/kit/bake.ts`, which makes floats of them first. `Model` is not affected.
+
 ## 2026-12-16 Anything timed on the audio does nothing without audio
 
 The first version of the song glide only ran while an mp3 was actually playing. The placeholder songs have no mp3 and visitors may keep sound off, so on Damir's machine the camera just stood still. Anything that follows a song (camera, moving on) must also work on the clock in `sound.ts`, and be tested with sound off and without mp3s.

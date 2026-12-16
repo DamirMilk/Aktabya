@@ -1,8 +1,9 @@
-import { Suspense, useMemo } from 'react';
+import { Suspense, useEffect, useMemo } from 'react';
 import { useLoader } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { bake } from './bake';
 import { Scatter, type Spot } from './Scatter';
 
 /**
@@ -78,10 +79,11 @@ function LoadedScatter({ url, spots, color }: ScatterProps) {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
-      list.push({ geometry: mesh.geometry.clone().applyMatrix4(mesh.matrixWorld), material });
+      list.push({ geometry: bake(mesh.geometry, mesh.matrixWorld), material });
     });
     return list;
   }, [gltf]);
+  useEffect(() => () => parts.forEach((p) => p.geometry.dispose()), [parts]);
   const colors = color === undefined ? null : Array.isArray(color) ? color : [color];
   return (
     <>

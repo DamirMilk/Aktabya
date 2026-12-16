@@ -2,6 +2,10 @@
 
 Things that cost time once, or would have. Newest first. Format: date, what happened, what to do. Keep under 150 lines: merge or delete entries that stopped being true.
 
+## 2026-12-16 The first object with a new kind of material freezes the picture
+
+The browser compiles a shader when it is first drawn: 50-250 ms of standstill, once per kind of material, so a second ride over the same stretch looks fine. `Zone` now hides a new object until its shader is compiled in the background (`src/engine/warm.ts`). Anything new that appears during the flight belongs in a Zone. To measure it, scroll through the production build in a fresh browser profile; the second pass proves nothing.
+
 ## 2026-12-16 A light inside a Zone stalls the picture when the zone comes or goes
 
 Three.js builds the number of lights into every lit shader. When a zone with the lantern boat (a `pointLight`) was unmounted, all lit materials recompiled: one frame of 130-150 ms, only the first time, so easy to miss. Keep real lights outside zones, so their number never changes. Glows and lit windows are emissive shapes.

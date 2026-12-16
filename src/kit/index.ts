@@ -1,16 +1,28 @@
 // Building blocks for release scenes.
 export { Birds } from './Birds';
 export { Boat } from './Boat';
+export { Cairns } from './Cairns';
+export { CloudSea } from './CloudSea';
+export { Ferns } from './Ferns';
+export { FlowingFog } from './FlowingFog';
+export { Glow } from './Glow';
+export { LightShafts } from './LightShafts';
+export { Logs } from './Logs';
 export { Mist } from './Mist';
 export { Model, ModelScatter, useModel } from './Model';
 export { Particles } from './Particles';
 export { Pines } from './Pines';
 export { Planet } from './Planet';
+export { Reeds } from './Reeds';
 export { Rocks } from './Rocks';
 export { Scatter, useSpots, type Spot } from './Scatter';
+export { Smoke } from './Smoke';
 export { Terrain, TerrainChunk, type Height } from './Terrain';
 export { CHUNK } from './chunk';
+export { Walls } from './Walls';
 export { Water } from './Water';
+export { Waterfall } from './Waterfall';
+export { WhiteWater } from './WhiteWater';
 export { Zone } from './Zone';
 export { fbm, noise, random, ridge, smoothstep } from './noise';
 export { useGeometry, useShader } from './useShader';

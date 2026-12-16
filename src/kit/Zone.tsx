@@ -1,7 +1,9 @@
 import { startTransition, Suspense, useContext, useRef, useState, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
+import type { Group } from 'three';
 import { freeCamera } from '../engine/freeCamera';
 import { journey } from '../engine/journey';
+import { warm } from '../engine/warm';
 import { WorldContext } from '../engine/worldContext';
 import { zoneWanted, type ZoneArea } from '../engine/zones';
 
@@ -27,14 +29,22 @@ export function Zone({ center, reach = 600, children }: Props) {
   };
   const [built, setBuilt] = useState(() => wanted(false));
   const latest = useRef(built);
+  const group = useRef<Group>(null);
 
   // Not useWorldFrame: a neighbouring world gets ready while it is still out of sight.
-  useFrame(() => {
+  useFrame(({ gl }) => {
+    if (group.current) warm(gl, group.current, index);
     const next = wanted(latest.current);
     if (next === latest.current) return;
     latest.current = next;
     startTransition(() => setBuilt(next));
   });
 
-  return built && <Suspense fallback={null}>{children}</Suspense>;
+  return (
+    built && (
+      <Suspense fallback={null}>
+        <group ref={group}>{children}</group>
+      </Suspense>
+    )
+  );
 }

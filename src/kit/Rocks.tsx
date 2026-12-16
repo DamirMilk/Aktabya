@@ -23,6 +23,24 @@ export function createRock(seed: number, detail = 5, roughness = 0.5): THREE.Buf
   return g;
 }
 
+/** A rough block that fits in a box of 1 unit, for things people stacked. Cheap: 48 triangles. */
+export function createBlock(seed: number, round = 0.35): THREE.BufferGeometry {
+  let g: THREE.BufferGeometry = new THREE.BoxGeometry(1, 1, 1, 2, 2, 2);
+  g.deleteAttribute('uv');
+  g.deleteAttribute('normal');
+  g = mergeVertices(g);
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const p = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i);
+    p.lerp(p.clone().setLength(0.56), round);
+    p.multiplyScalar(1 + fbm(p.x * 2.3 + seed, p.y * 2.3, 2, p.z * 2.3 + seed) * 0.32);
+    pos.setXYZ(i, p.x, p.y, p.z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 /** A tall rock tower standing on y = 0, 1 unit tall, with worn horizontal layers. */
 export function createSpire(seed: number): THREE.BufferGeometry {
   let g: THREE.BufferGeometry = new THREE.CylinderGeometry(0.1, 0.3, 1, 40, 60);

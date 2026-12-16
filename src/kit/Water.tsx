@@ -13,13 +13,31 @@ interface Props {
   /** Finest part of the surface, put it where the camera is. */
   center?: [x: number, z: number];
   size?: number;
+  /** An even sheet of this width and depth around `center`, for a river or a lake, instead of a sea to the horizon. */
+  area?: [width: number, depth: number];
   /** The ground under the water. Give it to get clear shallows and foam along the shore. */
   bed?: Height;
 }
 
+/** Metres between two points of an `area`. */
+const CELL = 2;
+
 /** Water that reflects the sky and the sun of the release. */
-export function Water({ deep, shallow = deep, level = 0, waves = 0.5, center = [0, 0], size = 3000, bed }: Props) {
+export function Water({ deep, shallow = deep, level = 0, waves = 0.5, center = [0, 0], size = 3000, area, bed }: Props) {
   const geometry = useBuiltGeometry(function* () {
+    if (area) {
+      const g = new THREE.PlaneGeometry(area[0], area[1], Math.ceil(area[0] / CELL), Math.ceil(area[1] / CELL));
+      g.rotateX(-Math.PI / 2);
+      g.translate(center[0], level, center[1]);
+      const pos = g.attributes.position;
+      const depth = new Float32Array(pos.count).fill(50);
+      for (let i = 0; bed && i < pos.count; i++) {
+        depth[i] = level - bed(pos.getX(i), pos.getZ(i));
+        if (i % 200 === 0) yield;
+      }
+      g.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
+      return g;
+    }
     const n = bed ? 300 : 120;
     const g = new THREE.PlaneGeometry(2, 2, n, n);
     g.rotateX(-Math.PI / 2);
@@ -38,7 +56,7 @@ export function Water({ deep, shallow = deep, level = 0, waves = 0.5, center = [
     g.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
     g.computeBoundingSphere();
     return g;
-  }, [bed, level, size, center[0], center[1]]);
+  }, [bed, level, size, center[0], center[1], area?.[0], area?.[1]]);
 
   const material = useShader(
     () => ({

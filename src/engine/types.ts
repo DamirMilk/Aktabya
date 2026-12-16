@@ -123,6 +123,12 @@ export interface Release {
   arrival?: TransitionName;
   /** How much scrolling the world takes. 1 is normal, 1.5 is slower. Default 1. */
   pace?: number;
+  /**
+   * How the camera moves on to the next song while one plays. Left out, it lingers at the stop for
+   * the first half of the song. 'steady' spreads the whole way evenly over the song, for worlds
+   * with long distances between the stops.
+   */
+  glide?: 'steady';
   sound?: {
     /** Generated background under the songs, no file needed. */
     ambience?: Ambience;

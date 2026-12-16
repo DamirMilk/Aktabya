@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type * as THREE from 'three';
-import { checkShots, sampleCamera } from './cameraPath';
+import { checkShots, sampleCamera, steady } from './cameraPath';
 import { atOf, focusOf, glideEnd, layoutOf, shotsOf, songLevel, type Layout } from './layout';
 import { moodAt, moodKeys, type Mood, type MoodKey } from './mood';
 import { boundaries, clamp, locate, progressOf, type RouteState } from './route';
@@ -76,7 +76,7 @@ class Journey {
   private glideWorld = 0;
   private playing: Playback | null = null;
   /** Song position when the camera arrived at the song, so the glide covers what is left of it. */
-  private baseline: { song: number; time: number } | null = null;
+  private baseline: { song: number; time: number; way: (t: number) => number } | null = null;
   /** After a song ended: keep the camera where it got to until the scroll catches up. */
   private hold: { index: number; at: number } | null = null;
   /** Scroll events before this time come from goTo, not from the visitor. */
@@ -155,12 +155,16 @@ class Journey {
     const p = this.playing;
     if (!settled || song === null || !p || p.index !== index || p.song !== song) this.baseline = null;
     else if (!this.reducedMotion && Number.isFinite(p.duration) && p.duration > 0) {
-      if (!this.baseline || this.baseline.song !== song) this.baseline = { song, time: p.current };
+      if (!this.baseline || this.baseline.song !== song) {
+        const from = atOf(layout, layout.songs[song].start, first, last);
+        const to = atOf(layout, glideEnd(layout, song), first, last);
+        const way =
+          this.stops[index].glide === 'steady' ? steady(this.shots[index], from, to) : (t: number) => from + (to - from) * t;
+        this.baseline = { song, time: p.current, way };
+      }
       const left = p.duration - this.baseline.time;
       const t = left > 1 ? clamp((p.current - this.baseline.time) / left) : 0;
-      const from = atOf(layout, layout.songs[song].start, first, last);
-      const to = atOf(layout, glideEnd(layout, song), first, last);
-      target = Math.max(0, from + (to - from) * t - scroll);
+      target = Math.max(0, this.baseline.way(t) - scroll);
     }
 
     if (this.hold && (!settled || this.hold.index !== index || scroll >= this.hold.at)) this.hold = null;

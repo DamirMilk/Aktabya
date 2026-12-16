@@ -65,6 +65,37 @@ export function sampleCamera(shots: Shot[], at: number): CameraSample {
   };
 }
 
+/** Turning the camera by one radian counts as much as moving it this many metres. */
+const TURN = 40;
+
+/**
+ * The way from one `at` to another at an even pace: give it how much of the time has passed (0 to 1)
+ * and it says where the camera should be. Turning counts as moving, so it never whips round either.
+ */
+export function steady(shots: Shot[], from: number, to: number, steps = 200): (t: number) => number {
+  const total = [0];
+  let before: { position: Vec3; ahead: Vec3 } | null = null;
+  for (let i = 0; i <= steps; i++) {
+    const { position, target } = sampleCamera(shots, from + ((to - from) * i) / steps);
+    const way = target.map((v, k) => v - position[k]);
+    const length = Math.hypot(...way) || 1;
+    const ahead = way.map((v) => v / length) as Vec3;
+    if (before) {
+      const moved = Math.hypot(...position.map((v, k) => v - before!.position[k]));
+      const turned = Math.hypot(...ahead.map((v, k) => v - before!.ahead[k]));
+      total.push(total[i - 1] + moved + turned * TURN);
+    }
+    before = { position, ahead };
+  }
+  return (t) => {
+    const goal = Math.min(1, Math.max(0, t)) * total[steps];
+    let i = 1;
+    while (i < steps && total[i] < goal) i++;
+    const part = total[i] > total[i - 1] ? (goal - total[i - 1]) / (total[i] - total[i - 1]) : 1;
+    return from + ((to - from) * (i - 1 + part)) / steps;
+  };
+}
+
 /** Mistakes that would otherwise show up as a black screen. */
 export function checkShots(slug: string, shots: Shot[]): void {
   if (shots.length === 0) throw new Error(`Release "${slug}" has no camera shots.`);

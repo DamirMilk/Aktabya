@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { arrivalOf, boundaries, locate, progressOf } from '../src/engine/route.ts';
-import { checkShots, sampleCamera } from '../src/engine/cameraPath.ts';
+import { checkShots, sampleCamera, steady } from '../src/engine/cameraPath.ts';
 import type { Shot } from '../src/engine/types.ts';
 
 const b = boundaries([3, 3, 4]);
@@ -142,5 +142,20 @@ test('while a song plays the camera glides to the next song, and after the last 
     }
     const tail = glideEnd(l, 2);
     assert.ok(tail > l.songs[2].end && tail < l.length - 0.5);
+  }
+});
+
+test('a steady glide covers the same distance in every part of the song', () => {
+  const l = layoutOf(album);
+  const shots = shotsOf(album, l, false, false);
+  const from = atOf(l, l.songs[0].start, false, false);
+  const to = atOf(l, glideEnd(l, 0), false, false);
+  const way = steady(shots, from, to);
+  assert.ok(Math.abs(way(0) - from) < 1e-9 && Math.abs(way(1) - to) < 1e-9);
+  const z = (t: number) => sampleCamera(shots, way(t)).position[2];
+  const whole = Math.abs(z(1) - z(0));
+  for (let i = 0; i < 10; i++) {
+    const part = Math.abs(z((i + 1) / 10) - z(i / 10)) / whole;
+    assert.ok(part > 0.07 && part < 0.13, `part ${i + 1} of 10 covers ${(part * 100).toFixed(1)}% of the way`);
   }
 });

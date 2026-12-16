@@ -24,8 +24,9 @@ export default defineRelease({
     { position: [4, 36, 104], target: [-14, 10, -40], fov: 48 },
   ],
   leave: [
-    { position: [-13, 25, -84], target: [-16, 46, -190], fov: 56 },
+    { position: [1690, 478, -2030], target: [2200, 420, -2310], fov: 56 },
   ],
+  glide: 'steady',
 
   sound: { ambience: 'wind' },
   scene: () => import('./Scene'),

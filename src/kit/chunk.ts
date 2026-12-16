@@ -20,7 +20,8 @@ export interface ChunkData {
  * One square of ground: chunk [0, 0] runs from 0 to CHUNK in x and z, [-1, 2] from -CHUNK to 0 and
  * from 2 * CHUNK to 3 * CHUNK. All chunks take their points from one grid over the whole world, and
  * their normals from the height function instead of from their own triangles, so two neighbours
- * agree exactly along the edge they share.
+ * agree exactly along the edge they share. A coarse chunk takes every second point, at a quarter of
+ * the work, and still has the full grid's light along its edges.
  *
  * Yields now and then, for the build queue.
  */
@@ -29,17 +30,18 @@ export function* buildChunk(
   [cx, cz]: [x: number, z: number],
   coarse = false,
 ): Generator<void, ChunkData> {
-  // Heights on the full grid, with one extra point all around for the normals at the edge.
-  const wide = CELLS + 3;
-  const heights = new Float64Array(wide * wide);
-  for (let k = 0; k < wide; k++) {
-    for (let i = 0; i < wide; i++) heights[k * wide + i] = height((cx * CELLS + i - 1) * STEP, (cz * CELLS + k - 1) * STEP);
-    yield;
-  }
-  const at = (i: number, k: number) => heights[(k + 1) * wide + i + 1];
-
   const skip = coarse ? 2 : 1;
   const cells = CELLS / skip;
+  const ground = (i: number, k: number) => height((cx * CELLS + i) * STEP, (cz * CELLS + k) * STEP);
+
+  // Heights of this chunk's own points, with one more all around for the normals at the edge.
+  const wide = cells + 3;
+  const heights = new Float64Array(wide * wide);
+  for (let k = 0; k < wide; k++) {
+    for (let i = 0; i < wide; i++) heights[k * wide + i] = ground((i - 1) * skip, (k - 1) * skip);
+    yield;
+  }
+  const own = (i: number, k: number) => heights[(k / skip + 1) * wide + i / skip + 1];
   const row = cells + 1;
   const count = row * row + row * 4;
   const position = new Float32Array(count * 3);
@@ -48,11 +50,14 @@ export function* buildChunk(
 
   const put = (v: number, i: number, k: number, drop = 0) => {
     position[v * 3] = (cx * CELLS + i) * STEP;
-    position[v * 3 + 1] = at(i, k) - drop;
+    position[v * 3 + 1] = own(i, k) - drop;
     position[v * 3 + 2] = (cz * CELLS + k) * STEP;
-    const nx = at(i - 1, k) - at(i + 1, k);
-    const ny = 2 * STEP;
-    const nz = at(i, k - 1) - at(i, k + 1);
+    const edge = coarse && (i === 0 || k === 0 || i === CELLS || k === CELLS);
+    const at = edge ? ground : own;
+    const step = edge ? 1 : skip;
+    const nx = at(i - step, k) - at(i + step, k);
+    const ny = 2 * step * STEP;
+    const nz = at(i, k - step) - at(i, k + step);
     const length = Math.hypot(nx, ny, nz);
     normal[v * 3] = nx / length;
     normal[v * 3 + 1] = ny / length;
@@ -75,8 +80,8 @@ export function* buildChunk(
       put(v, i * skip, k * skip);
       if (i < cells && k < cells) quad(v, v + row, v + row + 1, v + 1);
     }
+    if (k % 8 === 0) yield;
   }
-  yield;
 
   // Each side's points once more, a few metres lower, with the same light on them. Wound so the
   // wall faces out of the chunk.

@@ -16,5 +16,11 @@ export default defineSong({
     { position: [1450, 363, -1908], target: [1560, 382, -1962] },
   ],
   view: { position: [1592, 424, -1974], target: [1960, 395, -2170], fov: 58 },
-  atmosphere: { fog: { base: 378 } },
+  // Above the clouds: a warm low sun over the cloud sea.
+  atmosphere: {
+    sky: { zenith: '#6b7d8b', horizon: '#e2d6c6', falloff: 2.6 },
+    sun: { direction: [0.85, 0.1, -0.45], color: '#ffd9a8', intensity: 1.3, glow: 1, disc: 0.5 },
+    fog: { density: 0.008, base: 378 },
+    exposure: 1.04,
+  },
 });

@@ -17,4 +17,11 @@ export default defineSong({
     { position: [6, 17, -745], target: [8, 6, -850] },
   ],
   view: { position: [14, 8, -836], target: [38, 1.5, -882], fov: 55 },
+  // Flat grey noon: the fog thins out over the meadow, the sun is high and soft.
+  atmosphere: {
+    sky: { zenith: '#76858a', horizon: '#c6cbc8', falloff: 2 },
+    sun: { direction: [0.2, 0.9, -0.45], color: '#f4f1ea', intensity: 1.05, glow: 0.3 },
+    fog: { density: 0.0075, height: 30, drift: 0.6 },
+    ambient: 1.05,
+  },
 });

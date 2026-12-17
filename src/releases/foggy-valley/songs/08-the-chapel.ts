@@ -17,5 +17,13 @@ export default defineSong({
     { position: [694, 174, -1275], target: [730, 160, -1235] },
   ],
   view: { position: [713.1, 162, -1259.2], target: [758, 133, -1176], fov: 58 },
-  atmosphere: { fog: { base: 145 } },
+  // Dusk: what is left of the sun lies beyond the window.
+  atmosphere: {
+    sky: { zenith: '#55606a', horizon: '#b3aea6', falloff: 2.4 },
+    sun: { direction: [0.45, 0.06, 0.9], color: '#efc4a0', intensity: 0.6, glow: 0.9 },
+    fog: { density: 0.013, base: 145 },
+    ambient: 1.45,
+  },
+  // A dark place: light text.
+  ink: '#e9e7e1',
 });

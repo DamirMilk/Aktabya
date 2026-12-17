@@ -17,5 +17,10 @@ export default defineSong({
     { position: [1200, 283, -1768], target: [1290, 318, -1828] },
   ],
   view: { position: [1326, 328.5, -1846], target: [1440, 349, -1903], fov: 55 },
-  atmosphere: { fog: { base: 305 } },
+  // The sun comes back, low, as the camera climbs out.
+  atmosphere: {
+    sky: { zenith: '#64747f', horizon: '#c5c8c6', falloff: 2.4 },
+    sun: { direction: [0.85, 0.12, -0.5], color: '#ffe3c2', intensity: 0.95, glow: 0.7 },
+    fog: { density: 0.012, base: 305 },
+  },
 });

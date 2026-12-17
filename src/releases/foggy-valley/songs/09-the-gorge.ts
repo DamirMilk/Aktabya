@@ -20,5 +20,13 @@ export default defineSong({
     { position: [862, 173, -1378], target: [915, 180, -1470] },
   ],
   view: { position: [903, 172.5, -1446], target: [944, 206, -1514], fov: 58 },
-  atmosphere: { fog: { base: 155 } },
+  // The warmth gone: blue-grey, the light flat and cold.
+  atmosphere: {
+    sky: { zenith: '#52606b', horizon: '#aab2b4', falloff: 2.3 },
+    sun: { direction: [0.3, 0.2, -1], color: '#d9dfe6', intensity: 0.65, glow: 0.4 },
+    fog: { density: 0.013, base: 155 },
+    exposure: 0.95,
+  },
+  // A dark place: light text.
+  ink: '#e9e7e1',
 });

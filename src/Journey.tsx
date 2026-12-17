@@ -125,8 +125,9 @@ export function Journey({ band, stops }: { band: Band; stops: Stop[] }) {
   }, []);
 
   const { sky } = stop.atmosphere;
+  const ink = (song !== null && stop.songs[song]?.ink) || stop.ink;
   return (
-    <div className="journey" style={{ '--ink': stop.ink, '--zenith': sky.zenith, '--horizon': sky.horizon } as CSSProperties}>
+    <div className="journey" style={{ '--ink': ink, '--zenith': sky.zenith, '--horizon': sky.horizon } as CSSProperties}>
       <div className="stage" aria-hidden="true">
         {hasWebGL ? (
           <StageBoundary>

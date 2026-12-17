@@ -17,5 +17,12 @@ export default defineSong({
     { position: [128, 36, -1030], target: [215, 56, -1078] },
   ],
   view: { position: [212, 55, -1068], target: [300, 76, -1120], fov: 55 },
-  atmosphere: { fog: { base: 40 } },
+  // Grey noon in the forest, the sun high enough for beams through the gaps.
+  atmosphere: {
+    sky: { zenith: '#74848a', horizon: '#c4cac7', falloff: 2 },
+    sun: { direction: [0.25, 0.85, -0.5], color: '#fff3dd', intensity: 1.2, glow: 0.45 },
+    fog: { density: 0.01, height: 28, base: 40 },
+  },
+  // A dark place: light text.
+  ink: '#e9e7e1',
 });

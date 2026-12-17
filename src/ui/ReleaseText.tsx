@@ -12,8 +12,8 @@ const formatDate = (iso: string) =>
 
 const when = (date: string) => `${isOut(date) ? 'Released' : 'Out'} ${formatDate(date)}`;
 
-/** A soft patch behind the text in the world's own sky: the dark end under light ink, the bright end under dark ink. */
-function scrimOf({ ink, atmosphere: { sky } }: Stop): string {
+/** A soft patch behind the text in the place's own sky: the dark end under light ink, the bright end under dark ink. */
+function scrimOf(ink: string, sky: { zenith: string; horizon: string }): string {
   const luminance = (hex: string) => {
     const c = new Color(hex);
     return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
@@ -24,6 +24,8 @@ function scrimOf({ ink, atmosphere: { sky } }: Stop): string {
 
 interface CardProps {
   stop: Stop;
+  /** A song's own ink and sky, where it has them. */
+  song?: SongStop;
   visible: boolean;
   facts: string[];
   title: string;
@@ -32,9 +34,10 @@ interface CardProps {
   children?: ReactNode;
 }
 
-function Card({ stop, visible, facts, title, tagline, links, children }: CardProps) {
+function Card({ stop, song, visible, facts, title, tagline, links, children }: CardProps) {
+  const scrim = scrimOf(song?.ink ?? stop.ink, { ...stop.atmosphere.sky, ...song?.atmosphere?.sky });
   return (
-    <div className="release" data-align={stop.align ?? 'left'} data-visible={visible} inert={!visible} style={{ '--scrim': scrimOf(stop) } as CSSProperties}>
+    <div className="release" data-align={stop.align ?? 'left'} data-visible={visible} inert={!visible} style={{ '--scrim': scrim } as CSSProperties}>
       <p className="facts">
         {facts.map((f) => (
           <span key={f}>{f}</span>
@@ -96,6 +99,6 @@ export function AlbumText({ stop, index, visible }: { stop: Stop; index: number;
 /** Shown while the camera stands at a song. */
 export function SongText({ stop, song, visible }: { stop: Stop; song: SongStop; visible: boolean }) {
   return (
-    <Card stop={stop} visible={visible} facts={[`${song.number}. ${stop.title}`, when(song.date)]} title={song.title} tagline={song.tagline} links={song.links} />
+    <Card stop={stop} song={song} visible={visible} facts={[`${song.number}. ${stop.title}`, when(song.date)]} title={song.title} tagline={song.tagline} links={song.links} />
   );
 }

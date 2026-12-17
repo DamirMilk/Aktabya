@@ -99,6 +99,8 @@ export interface Song {
   via?: View[];
   /** Light and air at this song, where they differ from the album's. Blends with the stops around it as the camera moves. */
   atmosphere?: AtmosphereChange;
+  /** Colour of the text at this song, where the album's would not read: light ink for a dark place. */
+  ink?: string;
 }
 
 /** An album (or EP, or single): one world, with its songs as stops inside it. */

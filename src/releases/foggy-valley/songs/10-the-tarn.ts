@@ -17,5 +17,10 @@ export default defineSong({
     { position: [940, 257, -1512], target: [1000, 252, -1588] },
   ],
   view: { position: [1030, 260.8, -1622], target: [1072, 262, -1690], fov: 55 },
-  atmosphere: { fog: { base: 240 } },
+  // Cold blue at the lake, the fog lying low on the water.
+  atmosphere: {
+    sky: { zenith: '#5b6d7b', horizon: '#b8c3c9', falloff: 2.4 },
+    sun: { direction: [0.4, 0.25, -0.9], color: '#dfe8f2', intensity: 0.8, glow: 0.6 },
+    fog: { density: 0.011, height: 16, base: 240, drift: 0.95 },
+  },
 });

@@ -18,4 +18,9 @@ export default defineSong({
     { position: [-8.5, 6, -470], target: [14, 7, -560] },
   ],
   view: { position: [8, 6.5, -562], target: [28, 5.5, -589], fov: 52 },
+  // Morning: the light a little higher, the fog a little thinner.
+  atmosphere: {
+    sun: { direction: [0.3, 0.42, -1], intensity: 1.2, glow: 0.5 },
+    fog: { density: 0.012 },
+  },
 });

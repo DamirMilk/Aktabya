@@ -86,7 +86,7 @@ export interface Song {
   date: string;
   tagline?: string;
   links?: ReleaseLink[];
-  /** Path in public/, e.g. '/audio/foggy-valley/01-first-light.mp3'. Plays while you are at this song. */
+  /** Path in public/, e.g. '/audio/foggy-valley/01-arrival.mp3'. Plays while you are at this song. */
   audio?: string;
   /**
    * How long the camera takes to glide on to the next song when the mp3 cannot tell: no mp3 yet,

@@ -6,10 +6,10 @@
 src/releases/foggy-valley/        folder name = album slug = link #foggy-valley
   release.ts                      defineRelease({...})
   Scene.tsx                       default export: the 3D world
-  songs/01-first-light.ts         defineSong({...}); 01 = track number, first-light = link #foggy-valley/first-light
+  songs/01-arrival.ts             defineSong({...}); 01 = track number, arrival = link #foggy-valley/arrival
   cover.jpg                       optional: the band's artwork on the start page, square (.png, .webp too)
   snapshot.jpg                    still of the world, `npm run snapshots`; the start page's cover until there is a cover.jpg
-public/audio/foggy-valley/01-first-light.mp3
+public/audio/foggy-valley/01-arrival.mp3
 ```
 
 - Discovery is by glob in `src/engine/releases.ts`. There is no list to update.

@@ -55,7 +55,7 @@ class StageBoundary extends Component<{ children: ReactNode }, { failed: boolean
 /** `?snapshot`: only the world, for `npm run snapshots`. */
 const snapshot = snapshotMode;
 
-/** The world a link like /#foggy-valley/first-light names, if any. */
+/** The world a link like /#foggy-valley/arrival names, if any. */
 const linkedWorld = (stops: Stop[]) => {
   const [world, track] = decodeURIComponent(location.hash.slice(1)).split('/');
   const index = stops.findIndex((s) => s.slug === world);
@@ -166,7 +166,7 @@ export function Journey({ band, stops: all }: { band: Band; stops: Stop[] }) {
   }, []);
 
   // A new list (one release, or all): start at its beginning, or where a link such as /#foggy-valley
-  // (that world) or /#foggy-valley/first-light (that song in it) points.
+  // (that world) or /#foggy-valley/arrival (that song in it) points.
   useLayoutEffect(() => {
     history.scrollRestoration = 'manual';
     journey.begin();

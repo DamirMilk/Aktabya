@@ -9,8 +9,8 @@ export default defineSong({
   links: [{ label: 'Spotify' }, { label: 'YouTube' }],
   // Placeholder length, so the camera moves on without an mp3. A real mp3 brings its own.
   length: '0:40',
-  // Put the mp3 in public/audio/foggy-valley/10-the-tarn.mp3 and remove the //.
-  // audio: '/audio/foggy-valley/10-the-tarn.mp3',
+  // Put the mp3 in public/audio/foggy-valley/11-the-tarn.mp3 and remove the //.
+  // audio: '/audio/foggy-valley/11-the-tarn.mp3',
   // Up beside the waterfall, over its lip, and low across the lake.
   via: [
     { position: [922, 212, -1476], target: [948, 236, -1526] },

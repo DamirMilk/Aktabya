@@ -9,8 +9,8 @@ export default defineSong({
   links: [{ label: 'Spotify' }, { label: 'YouTube' }],
   // Placeholder length, so the camera moves on without an mp3. A real mp3 brings its own.
   length: '0:40',
-  // Put the mp3 in public/audio/foggy-valley/11-the-ridge.mp3 and remove the //.
-  // audio: '/audio/foggy-valley/11-the-ridge.mp3',
+  // Put the mp3 in public/audio/foggy-valley/12-the-ridge.mp3 and remove the //.
+  // audio: '/audio/foggy-valley/12-the-ridge.mp3',
   // Along the ridge.
   via: [
     { position: [1112, 262, -1694], target: [1180, 272, -1752] },

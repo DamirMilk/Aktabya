@@ -3,7 +3,7 @@ import { Glow, Logs, Model, random, Smoke, type Spot } from '../../../kit';
 import { CABIN, toWorld } from '../places';
 import { model, on } from './common';
 
-/** Stop 7: the woodcutter's clearing. A cabin with smoke and firelight, cut wood, an axe in a stump. */
+/** Stop 8: the woodcutter's clearing. A cabin with smoke and firelight, cut wood, an axe in a stump. */
 export default function Clearing() {
   const wood = useMemo(() => {
     const rand = random(71);

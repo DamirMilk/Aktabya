@@ -7,7 +7,7 @@ import { height, TARN } from '../terrain';
 export const FALL = { lip: [944.6, 245.2, -1515] as [number, number, number], height: 78, heading: -0.5 };
 const POOL = { x: 930, z: -1490, level: 166.4 };
 
-/** Stop 9: the gorge. A tall fall into a black pool, wet rock, drifting spray. */
+/** Stop 10: the gorge. A tall fall into a black pool, wet rock, drifting spray. */
 export default function Gorge() {
   // The stream from the lake to the edge, laid on the ground.
   const stream = useMemo(() => {

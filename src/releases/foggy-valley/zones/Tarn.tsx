@@ -5,7 +5,7 @@ import { PINE } from './common';
 
 const ONE_TREE = [{ position: [ISLAND.x + 1.5, TARN.level + ISLAND.top - 0.6, ISLAND.z - 1] as [number, number, number], scale: 13, rotation: [0.06, 1.2, -0.1] as [number, number, number] }];
 
-/** Stop 10: the tarn. Still water, fog lying on it, reeds along the shore, an island with one tree. */
+/** Stop 11: the tarn. Still water, fog lying on it, reeds along the shore, an island with one tree. */
 export default function Tarn() {
   const reeds = useSpots(9000, 101, (rand) => {
     const x = TARN.x - 110 + rand() * 220;

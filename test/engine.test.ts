@@ -179,3 +179,22 @@ test('the arrows step through every album title and song, from wherever the came
   assert.equal(stepFrom(marks, 0.5, -1), null);
   assert.equal(stepFrom(marks, 6.5, 1), null);
 });
+
+test('a song glide sets off and arrives gently, and covers the whole way', async () => {
+  const { eased } = await import('../src/engine/cameraPath.ts');
+  assert.equal(eased(0, 240), 0);
+  assert.equal(eased(240, 240), 1);
+  // No jump in speed anywhere: compare the step at the very start and end with a steady one.
+  const step = (t: number) => eased(t + 0.1, 240) - eased(t, 240);
+  assert.ok(step(0) < step(120) / 20, 'starts from rest');
+  assert.ok(step(239.9) < step(120) / 20, 'comes to rest');
+  // Speed never falls back in the middle and the whole way is covered once.
+  let last = 0;
+  for (let t = 0; t <= 240; t += 0.5) {
+    const f = eased(t, 240);
+    assert.ok(f >= last - 1e-12 && f <= 1 + 1e-12);
+    last = f;
+  }
+  // Short songs ease for a quarter of their length at most.
+  assert.ok(Math.abs(eased(10, 20) - 0.5) < 1e-9);
+});

@@ -105,3 +105,18 @@ export function checkShots(slug: string, shots: Shot[]): void {
     }
   });
 }
+
+/**
+ * How far along its glide a song is, 0 to 1, after `elapsed` of `duration` seconds: speeding up over
+ * the first `ease` seconds and slowing down over the last, steady in between. So the camera sets off
+ * and arrives gently instead of starting and stopping dead. At most a quarter of the song each way.
+ */
+export function eased(elapsed: number, duration: number, ease = 4): number {
+  if (duration <= 0) return 1;
+  const a = Math.min(ease, duration / 4);
+  const t = Math.min(Math.max(elapsed, 0), duration);
+  const area = duration - a; // A trapezoid of speed: ramps of `a` at both ends.
+  if (t < a) return (t * t) / (2 * a) / area;
+  if (t > duration - a) return 1 - ((duration - t) * (duration - t)) / (2 * a) / area;
+  return (t - a / 2) / area;
+}

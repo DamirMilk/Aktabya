@@ -7,7 +7,7 @@ import Bridge from './zones/Bridge';
 import Chapel from './zones/Chapel';
 import Clearing from './zones/Clearing';
 import Clouds from './zones/Clouds';
-import Field, { FIELD } from './zones/Field';
+import Graveyard, { GRAVEYARD } from './zones/Graveyard';
 import { FALL } from './zones/Gorge';
 import Gorge from './zones/Gorge';
 import Meadow from './zones/Meadow';
@@ -23,7 +23,7 @@ const PLACES = [
   { center: [14, -262], reach: 400, Place: Bridge },
   { center: [30, -586], reach: 400, Place: Mill },
   { center: [30, -905], reach: 400, Place: Meadow },
-  { center: [66, -968], reach: 400, Place: Field },
+  { center: [66, -968], reach: 400, Place: Graveyard },
   { center: [250, -1090], reach: 300, Place: Woods },
   { center: [480, -1236], reach: 350, Place: Clearing },
   { center: [712, -1260], reach: 400, Place: Chapel },
@@ -65,7 +65,7 @@ function forest(x: number, z: number): number {
   let thick = 1;
   if (z < -700 && z > -1010) thick *= smoothstep(62, 84, away); // The sheep meadow.
   thick *= smoothstep(34, 46, Math.hypot(x - 484, z + 1236)); // The woodcutter's clearing.
-  if (x > FIELD.x0 - 10 && x < FIELD.x1 + 10 && z > FIELD.z0 - 10 && z < FIELD.z1 + 10) return 0; // The ploughed field.
+  if (x > GRAVEYARD.x0 - 10 && x < GRAVEYARD.x1 + 10 && z > GRAVEYARD.z0 - 10 && z < GRAVEYARD.z1 + 10) return 0; // The graveyard.
   for (const { of } of PADS) if (Math.hypot(x - of.position[0], z - of.position[2]) < 22) return 0; // Room around the buildings.
   if (thick === 0) return 0;
   const y = height(x, z);

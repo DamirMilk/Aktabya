@@ -1,5 +1,6 @@
 import type { Playback } from './journey';
 import { audioUrl, isOut } from './releases';
+import { DEFAULT_SECONDS, secondsOf } from './timeline';
 import type { Ambience, SongStop, Stop } from './types';
 
 /**
@@ -37,14 +38,14 @@ const FADE = 0.35;
 /** A song this loud or more counts as heard, and the ambience is silent under it. */
 const HEARD = 0.02;
 
-/** How long a song lasts when there is neither an mp3 to measure nor a `length`: a typical song. */
-const DEFAULT_SECONDS = 210;
+/** The ambience's level against a song's: about half as loud (gain is level squared, so -6 dB). */
+const AMBIENCE = 0.7;
 
-/** '3:42' to 222. */
-const secondsOf = (length?: string) => {
-  const m = length && /^(\d+):([0-5]\d)$/.exec(length.trim());
-  return m ? Number(m[1]) * 60 + Number(m[2]) : undefined;
-};
+/**
+ * Seconds the ambience takes to fade out under a song's start and back in under its end: it starts
+ * coming back this long before the song is over, so the two overlap and the ambience is back as it ends.
+ */
+const CROSSFADE = 2.5;
 
 function createNoise(ctx: AudioContext): AudioBuffer {
   const buffer = ctx.createBuffer(2, ctx.sampleRate * 6, ctx.sampleRate);
@@ -134,14 +135,17 @@ class Sound {
         const level = weight === 0 ? 0 : weight * levels.songLevel(i, j);
         this.set(key, level, () => this.openSong(stop, song, i, j, levels));
         const audio = this.channels.get(key)?.audio;
-        if (audio && !audio.paused && !audio.ended && level >= HEARD) heard = true;
+        const ending = !!audio && Number.isFinite(audio.duration) && audio.duration - audio.currentTime < CROSSFADE;
+        if (audio && !audio.paused && !audio.ended && !ending && level >= HEARD) heard = true;
       });
     });
-    // No ambience at all while a song's audio is playing: only the song is heard. It comes back
-    // where none plays (the album title, the way in and out, songs without an mp3, after the end).
+    // No ambience while a song's audio is playing: only the song is heard. It fades out over the
+    // song's first seconds and back in over its last (CROSSFADE), and plays where no song does (the
+    // album title, the way in and out, songs without an mp3, after the end, paused), at AMBIENCE.
     this.stops.forEach((stop, i) => {
       const ambience = stop.sound?.ambience;
-      if (ambience) this.set(stop.slug, heard ? 0 : levels.weight(i), () => this.openAmbience(ambience));
+      if (!ambience) return;
+      this.set(stop.slug, heard ? 0 : levels.weight(i) * AMBIENCE, () => this.openAmbience(ambience), CROSSFADE / 3);
     });
   }
 
@@ -218,8 +222,11 @@ class Sound {
     }
   }
 
-  /** Opens a channel when it becomes audible, fades it, and closes it once silent. */
-  private set(key: string, level: number, open: () => Channel) {
+  /**
+   * Opens a channel when it becomes audible, fades it towards `level` (0 to 1) with time constant
+   * `fade` seconds, and closes it once silent (after five of them).
+   */
+  private set(key: string, level: number, open: () => Channel, fade = FADE) {
     let channel = this.channels.get(key);
     if (!channel && level > 0) {
       channel = open();
@@ -227,10 +234,10 @@ class Sound {
     }
     if (!channel || channel.level === level) return;
     channel.level = level;
-    channel.gain.gain.setTargetAtTime(level * level, this.ctx!.currentTime, FADE);
+    channel.gain.gain.setTargetAtTime(level * level, this.ctx!.currentTime, fade);
     if (level === 0) {
       this.channels.delete(key);
-      setTimeout(channel.stop, FADE * 5000);
+      setTimeout(channel.stop, fade * 5000);
     }
   }
 

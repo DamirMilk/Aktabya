@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react';
 import type * as THREE from 'three';
-import { checkShots, eased, sampleCamera, steady } from './cameraPath';
+import { checkShots, sampleCamera, stayThenGo, steady, travelSeconds, wayLength } from './cameraPath';
 import { atOf, focusOf, glideEnd, layoutOf, shotsOf, songLevel, type Layout } from './layout';
 import { moodAt, moodKeys, type Mood, type MoodKey } from './mood';
 import { boundaries, locate, progressOf, stepFrom, type Mark, type RouteState } from './route';
+import { barAt, knotsOf, type Knot } from './timeline';
 import type { Shot, Stop, Vec3 } from './types';
 
 /**
@@ -85,7 +86,15 @@ class Journey {
   private glideWorld = 0;
   private playing: Playback | null = null;
   /** Song position when the camera arrived at the song, so the glide covers what is left of it. */
-  private baseline: { song: number; time: number; way: (t: number) => number; floor: number } | null = null;
+  private baseline: {
+    song: number;
+    time: number;
+    from: number;
+    stay: number;
+    way: (t: number) => number;
+    travel: number;
+    floor: number;
+  } | null = null;
   /** After a song ended: keep the camera where it got to until the scroll catches up. */
   private hold: { index: number; at: number } | null = null;
   /**
@@ -127,6 +136,20 @@ class Journey {
     });
     this.moods = stops.map((stop, i) => moodKeys(stop, this.layouts[i], i === 0, i === stops.length - 1));
     this.bounds = boundaries(this.layouts.map((l) => l.length));
+    this.knots = knotsOf(
+      stops,
+      (i, j = null) => this.centreOf(i, j),
+      (i) => this.bounds[i] + glideEnd(this.layouts[i], this.layouts[i].songs.length - 1),
+      this.total - 0.5,
+    );
+  }
+
+  /** The timeline's scale: songs as wide as they are long (see timeline.ts). */
+  private knots: Knot[] = [];
+
+  /** Where a place on the scroll (in screens, like `centre` or `playhead`) is on the timeline, 0 to 1. */
+  bar(x: number): number {
+    return barAt(this.knots, x);
   }
 
   /**
@@ -230,15 +253,22 @@ class Journey {
       if (!this.baseline || this.baseline.song !== song) {
         // From where the camera is, which after scrolling by hand can be partway to the next stop.
         const from = Math.max(atOf(layout, layout.songs[song].start, first, last), scroll + this.glide);
+        // It stays on the song's subject (the stop's creep, to the end of its mark) and only near the
+        // end of the song travels on to the next stop (stayThenGo).
+        const stay = Math.max(from, atOf(layout, layout.songs[song].end, first, last));
         const to = atOf(layout, glideEnd(layout, song), first, last);
         const way =
-          this.stops[index].glide === 'steady' ? steady(this.shots[index], from, to) : (t: number) => from + (to - from) * t;
+          this.stops[index].glide === 'steady' ? steady(this.shots[index], stay, to) : (t: number) => stay + (to - stay) * t;
         // Never behind where the camera is now: after scrolling by hand that is the scroll itself.
-        this.baseline = { song, time: p.current, way, floor: Math.min(0, this.glide) };
+        // The way on takes as long as its metres need at a calm pace (travelSeconds).
+        const travel = travelSeconds(wayLength(this.shots[index], stay, to));
+        this.baseline = { song, time: p.current, from, stay, way, travel, floor: Math.min(0, this.glide) };
       }
-      const left = p.duration - this.baseline.time;
-      const t = left > 1 ? eased(p.current - this.baseline.time, left) : 0;
-      target = Math.max(this.baseline.floor, this.baseline.way(t) - scroll);
+      const { from, stay, way, travel, time, floor } = this.baseline;
+      const left = p.duration - time;
+      const phase = left > 1 ? stayThenGo(p.current - time, left, travel) : { stay: 0, go: 0 };
+      const at = phase.go > 0 ? way(phase.go) : from + (stay - from) * phase.stay;
+      target = Math.max(floor, at - scroll);
     }
 
     if (this.hold && (!settled || this.hold.index !== index || scroll >= this.hold.at)) this.hold = null;
@@ -258,10 +288,24 @@ class Journey {
   }
 
   /**
-   * Where the visitor is along the whole site, in screens like `centre`, but following the camera:
-   * while a song moves the camera on, this moves on with it. The timeline's playhead shows this.
+   * Where the visitor is along the whole site, in screens like `centre`. The timeline's playhead
+   * shows this. While a song plays (or its clock runs, without sound or an mp3), it goes from that
+   * song's tick to the next one in step with the song's time: a third of the song is a third of the
+   * way. Not the camera's place: a stop is a whole screen of path but only a few metres, and a
+   * steady glide crosses it in seconds, so following the camera put the playhead halfway at once.
+   * Otherwise it follows the camera.
    */
   get playhead() {
+    const p = this.playing;
+    const f = this.focus();
+    if (p && f && f.index === p.index && f.song === p.song && Number.isFinite(p.duration) && p.duration > 0) {
+      const layout = this.layouts[p.index];
+      const from = this.centreOf(p.index, p.song);
+      const to =
+        p.song + 1 < layout.songs.length ? this.centreOf(p.index, p.song + 1) : this.bounds[p.index] + glideEnd(layout, p.song);
+      const t = Math.min(Math.max(p.current / p.duration, 0), 1);
+      return Math.min(Math.max(this.centre, from + (to - from) * t), this.total - 0.5);
+    }
     const index = this.glideWorld;
     if (!this.glide || !this.layouts[index]) return this.centre;
     // `glide` is in the world's 0-1 progress; its progress spans the world plus half a screen on

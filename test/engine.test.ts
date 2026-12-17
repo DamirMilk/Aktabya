@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { arrivalOf, boundaries, locate, progressOf } from '../src/engine/route.ts';
-import { checkShots, sampleCamera, steady } from '../src/engine/cameraPath.ts';
+import { checkShots, sampleCamera, stayThenGo, steady, TRAVEL_SECONDS, travelSeconds } from '../src/engine/cameraPath.ts';
 import type { Shot } from '../src/engine/types.ts';
 
 const b = boundaries([3, 3, 4]);
@@ -197,4 +197,33 @@ test('a song glide sets off and arrives gently, and covers the whole way', async
   }
   // Short songs ease for a quarter of their length at most.
   assert.ok(Math.abs(eased(10, 20) - 0.5) < 1e-9);
+});
+
+test('the camera stays on a song until its last stretch, then travels on and arrives as it ends', () => {
+  const song = 161; // Hungry Soil
+  assert.equal(stayThenGo(song / 2, song).go, 0, 'halfway through it is still at the stop');
+  assert.equal(stayThenGo(song - TRAVEL_SECONDS - 0.1, song).go, 0, 'until the last stretch');
+  assert.ok(stayThenGo(song - TRAVEL_SECONDS + 2, song).go > 0, 'then it sets off');
+  assert.equal(stayThenGo(song, song).go, 1, 'and is at the next stop as the song ends');
+  let previous = 0;
+  for (let t = 0; t <= song; t += 0.25) {
+    const { go } = stayThenGo(t, song);
+    assert.ok(go >= previous - 1e-12, `went back at ${t}`);
+    assert.ok(go - previous < 0.03, `jumped at ${t}`);
+    previous = go;
+  }
+});
+
+test('a short song still stays for two thirds of it', () => {
+  assert.equal(stayThenGo(25, 40).go, 0);
+  assert.ok(stayThenGo(30, 40).go > 0);
+  assert.equal(stayThenGo(40, 40).go, 1);
+});
+
+test('the way on takes as long as its metres need, within limits', () => {
+  assert.equal(travelSeconds(240), 20);
+  assert.equal(travelSeconds(20), 8);
+  assert.equal(travelSeconds(1000), 30);
+  // A 30 s way in a 40 s song still leaves two thirds of it at the stop.
+  assert.equal(stayThenGo(26, 40, 30).go, 0);
 });

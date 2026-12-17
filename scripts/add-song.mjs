@@ -1,7 +1,8 @@
 // npm run add-song -- foggy-valley "River Mouth" [YYYY-MM-DD]
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDate, slugOf, today } from './slug.mjs';
+import { lengthOf, mp3Seconds } from './mp3-length.mjs';
 
 const [album, title, date = today()] = process.argv.slice(2);
 const root = join(import.meta.dirname, '..');
@@ -40,7 +41,11 @@ export default defineSong({
   tagline: 'One line about it.',
   // Add href: 'https://...' when the link exists. Until then the button is dimmed.
   links: [{ label: 'Spotify' }, { label: 'YouTube' }],
-${hasAudio ? `  audio: '${audio}',` : `  // How long until the camera moves on to the next song, while there is no mp3. The mp3 brings its own.\n  length: '3:30',\n  // Put the mp3 in public${audio} and remove the //.\n  // audio: '${audio}',`}
+${
+  hasAudio
+    ? `  // The mp3's length: the timeline is drawn to it (npm test checks it against the mp3).\n  length: '${lengthOf(mp3Seconds(readFileSync(join(root, 'public', audio))) ?? 210)}',\n  audio: '${audio}',`
+    : `  // How long the song is. The timeline is drawn to it, and the camera keeps time with it until there is an mp3.\n  // Set it to the mp3's length when it comes (npm test checks).\n  length: '3:30',\n  // Put the mp3 in public${audio} and remove the //.\n  // audio: '${audio}',`
+}
   // Without a view the camera stops between the song before and the way out.
   // To place it: npm run dev, press F to fly there, K to copy the view, paste it here as view: { ... }
 });

@@ -3,8 +3,9 @@ import { journey } from '../engine/journey';
 import type { Stop } from '../engine/types';
 
 /**
- * The discography as a playback bar: every world is a mark with its title, every song a tick,
- * and the playhead is where the camera is: it moves on by itself while a song plays.
+ * The discography as a playback bar: every world is a mark with its title, every song a tick, and
+ * the stretch from one tick to the next is as wide as that song is long. The playhead goes through a
+ * song in step with its time, and otherwise follows the camera.
  */
 export function Timeline({ stops, active, song, visible }: { stops: Stop[]; active: number; song: number | null; visible: boolean }) {
   const head = useRef<HTMLDivElement>(null!);
@@ -12,7 +13,7 @@ export function Timeline({ stops, active, song, visible }: { stops: Stop[]; acti
   useEffect(() => {
     let id = 0;
     const tick = () => {
-      head.current.style.transform = `scaleX(${(journey.playhead - 0.5) / (journey.total - 1)})`;
+      head.current.style.transform = `scaleX(${journey.bar(journey.playhead)})`;
       id = requestAnimationFrame(tick);
     };
     tick();
@@ -22,8 +23,8 @@ export function Timeline({ stops, active, song, visible }: { stops: Stop[]; acti
   const songCount = stops.reduce((n, s) => n + s.songs.length, 0);
   if (stops.length < 2 && songCount < 2) return <div ref={head} hidden />;
 
-  const at = (i: number, j: number | null = null) =>
-    i < stops.length ? ((journey.centreOf(i, j) - 0.5) / (journey.total - 1)) * 100 : 100;
+  // Songs as wide as they are long; the playhead goes through each in step with its time.
+  const at = (i: number, j: number | null = null) => (i < stops.length ? journey.bar(journey.centreOf(i, j)) * 100 : 100);
 
   return (
     <nav className="timeline" aria-label="Releases" data-visible={visible} data-crowded={stops.length > 7} inert={!visible}>

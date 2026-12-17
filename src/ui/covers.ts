@@ -15,4 +15,15 @@ const find = (slug: string, name: string) =>
     return folder === slug && file.startsWith(`${name}.`);
   })?.[1];
 
-export const coverOf = (slug: string): string | undefined => find(slug, 'cover') ?? find(slug, 'snapshot');
+export interface CoverArt {
+  src: string;
+  /** The band's own artwork, which carries its own name and title; a snapshot gets them laid over it. */
+  artwork: boolean;
+}
+
+export function coverOf(slug: string): CoverArt | undefined {
+  const artwork = find(slug, 'cover');
+  if (artwork) return { src: artwork, artwork: true };
+  const snapshot = find(slug, 'snapshot');
+  return snapshot ? { src: snapshot, artwork: false } : undefined;
+}

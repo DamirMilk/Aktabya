@@ -54,7 +54,7 @@ The folder name is the link: `yoursite.com/#foggy-valley`. An underscore in fron
 
 ### The start page
 
-The site opens on every release as a cover, newest first, and an Everything button that travels through all of them in a row. A cover shows that release on its own, ending with a way back to the covers or on to Everything. A link to an album or song skips the start page and goes straight there, in Everything.
+The site opens on every release as a cover, newest first, and a Play all button that travels through all of them in a row. A cover shows that release on its own, ending with Releases (back to the covers) and Play all. A link to an album or song skips the start page and goes straight there, in Play all.
 
 A release's cover is its `cover.jpg` (or `.png`, `.webp`), square. Until it has one, the start page uses `snapshot.jpg`, a still of the world from its album title view:
 
@@ -128,7 +128,7 @@ Models keep their own textures, and the fog and light of the world pull them int
 
 - `engine/route.ts` turns scroll position into "which world, how far, how much of the next one".
 - `engine/layout.ts` places the album title and the songs on the scroll inside one world, and builds the camera path through them.
-- `engine/Stage.tsx` draws the one or two visible worlds to textures and blends them. Only the current world and its neighbours are loaded, so the number of albums does not slow the site down. Behind the start page, the first worlds of Everything are already loading, and pointing at a cover starts fetching that release's models.
+- `engine/Stage.tsx` draws the one or two visible worlds to textures and blends them. Only the current world and its neighbours are loaded, so the number of albums does not slow the site down. Behind the start page, the first worlds of Play all are already loading, and pointing at a cover starts fetching that release's models.
 - `engine/atmosphere.ts` gives fog the colour of the sky behind it, for every material.
 - Big worlds build their parts as the camera comes near and free them after it has gone, and get new shaders and textures ready before they are seen, so nothing stalls on the way.
 - Resolution drops by itself on slow machines. Without WebGL the texts and links still work, and visitors who ask for reduced motion get plain fades.

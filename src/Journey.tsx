@@ -63,9 +63,9 @@ const linkedWorld = (stops: Stop[]) => {
 };
 
 /**
- * The whole site. It opens on the start page (covers, and Everything); behind it Everything is
- * already loaded and blurred. A cover shows that release on its own, Everything all of them in a row.
- * A link to an album or song skips the start page and goes straight there, in Everything.
+ * The whole site. It opens on the start page (covers, and Play all); behind it Play all is
+ * already loaded and blurred. A cover shows that release on its own; Play all plays all of them in a row.
+ * A link to an album or song skips the start page and goes straight there, in Play all.
  */
 export function Journey({ band, stops: all }: { band: Band; stops: Stop[] }) {
   /** The release shown on its own, or null for everything. */
@@ -300,7 +300,7 @@ export function Journey({ band, stops: all }: { band: Band; stops: Stop[] }) {
       </main>
 
       <Timeline stops={stops} active={active} song={song} visible={entered} />
-      <End visible={entered && settled && end} single={only !== null} onHome={goHome} onEverything={() => choose(null)} />
+      <End visible={entered && settled && end} single={only !== null} onHome={goHome} onPlayAll={() => choose(null)} />
       {!entered && !snapshot && <Start band={band} stops={all} soundOn={wantSound} onSound={setWantSound} onChoose={choose} />}
     </div>
   );

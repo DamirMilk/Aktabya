@@ -445,7 +445,7 @@ main {
 
 /* Entry screen */
 
-/* Start page: every release as a cover, and Everything. The first world waits blurred behind it. */
+/* Start page: every release as a cover, and Play all. The first world waits blurred behind it. */
 html:has(.start) {
   overflow: hidden;
 }

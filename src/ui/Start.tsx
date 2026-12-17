@@ -16,8 +16,8 @@ interface Props {
 }
 
 /**
- * First screen: every release as a cover, and Everything, the whole band from one end to the other.
- * Behind it the first world of Everything is already being built, blurred. Pointing at a cover starts
+ * First screen: every release as a cover, and Play all, the whole band from one end to the other.
+ * Behind it the first world of Play all is already being built, blurred. Pointing at a cover starts
  * fetching that release's models, so it is ready sooner when clicked.
  */
 export function Start({ band, stops, soundOn, onSound, onChoose }: Props) {
@@ -35,7 +35,7 @@ export function Start({ band, stops, soundOn, onSound, onChoose }: Props) {
         <p>{band.intro}</p>
         <div className="start-actions">
           <button className="button" onClick={() => onChoose(null)}>
-            Everything
+            Play all
           </button>
           <button className="text-button" aria-pressed={soundOn} onClick={() => onSound(!soundOn)}>
             {soundOn ? 'Sound on' : 'Sound off'}

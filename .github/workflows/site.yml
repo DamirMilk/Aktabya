@@ -1,5 +1,5 @@
 # Publishes AKTABYA: tests, build, new songs up to Blob Storage, site out to Static Web Apps.
-#   push to main   -> the live site
+#   push to main   -> the main site (a free practice deployment, see ai/knowledge/azure.md)
 #   pull request   -> a preview site of its own, its address commented on the pull request, gone when it closes
 # Logs in to Azure with the identity from infra/main.bicep (OIDC, no stored keys). One-time setup: infra/README.md
 

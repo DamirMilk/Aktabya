@@ -37,7 +37,7 @@ A world can be kilometres long (Foggy Valley: 2.9 km, 12 stops). It cannot all b
 - Off until the visitor clicks, because browsers require that. One `AudioContext`, a master gain, one channel per audible thing, opened when it becomes audible and closed after it falls silent.
 - World ambience (generated noise and drones, no files) follows the world's weight, and drops by `DUCK` (75%) under a song.
 - **Glide while a song plays.** `sound.update` always (sound on or off) reports the focused song's position and length to `journey.playback()`: the mp3's `currentTime` while it is heard, otherwise a clock (`updatePosition`) that runs on from there and pauses with the tab or `journey.paused`. Length: the mp3's own (read from its metadata even with sound off), else the song's `length`, else 3:30. The clock reaching the end calls the same `finish` as the mp3's `ended` event. See Glide below.
-- A song's audio is an `<audio>` element routed through Web Audio, with `crossOrigin = 'anonymous'` because in production it comes from the storage domain. Level = world weight x `songLevel`, which fades to 0 at the neighbouring stop, so walking between songs crossfades them. Songs do not loop: at the end the journey moves on (see Glide), or the song restarts if the visitor is not at it.
+- A song's audio is an `<audio>` element routed through Web Audio, with `crossOrigin = 'anonymous'` because on the deployed site it comes from the storage domain. Level = world weight x `songLevel`, which fades to 0 at the neighbouring stop, so walking between songs crossfades them. Songs do not loop: at the end the journey moves on (see Glide), or the song restarts if the visitor is not at it.
 
 ## Glide (`journey.updateGlide`, `updateRide`)
 

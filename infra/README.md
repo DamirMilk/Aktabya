@@ -1,5 +1,7 @@
 # Hosting AKTABYA on Azure
 
+A free practice deployment: Free plans, no custom domain, nothing that costs more than cents. ("Production" in the portal is only Azure's name for the site's main slot.)
+
 Two resources in one resource group, both close to free:
 
 | Resource | What it holds | Plan | Cost |

@@ -23,7 +23,7 @@ Read the one file that matches the task, then the code you are about to change:
 - `src/engine/` everything else: `layout.ts` and `route.ts` are pure maths with tests, `Stage.tsx` renders, `sound.ts` plays
 - `src/ui/` the HTML on top: gate, header, album and song texts, timeline
 - `scripts/` `new-album` and `add-song`
-- `public/audio/<album>/` the mp3s. Served locally from here; in production from storage
+- `public/audio/<album>/` the mp3s. Served locally from here; on the deployed site from storage
 - `infra/main.bicep` the Azure resources; `.github/workflows/site.yml` the deploy
 - `ai/plans/` plans for bigger pieces of work, written to be handed to a session as they are
 - `ai/` this AI setup: `knowledge/` facts, `memory/gotchas.md` surprises, `skills/` step-by-step workflows (`add-song`, `new-album`, `meshy-model`). Tools that cannot load skills can read `ai/skills/*/SKILL.md` directly. `npm run sync-ai` copies skills and settings into `.claude/` for Claude Code
@@ -33,7 +33,7 @@ Read the one file that matches the task, then the code you are about to change:
 - Content changes stay in `src/releases/`, `public/audio/` and `src/site.config.ts`. Touch `src/engine/` only when the task is about the engine.
 - Use the scripts to create albums and songs; they get the numbering, links and audio paths right.
 - Never put mp3s in the site build: the Static Web Apps Free plan caps the site at 250 MB. Audio goes through `audioUrl()` in `src/engine/releases.ts`.
-- No server, database or paid Azure resource beyond what `infra/main.bicep` makes without asking first. The subscription is a $50 a month dev/test credit.
+- No server, database or paid Azure resource beyond what `infra/main.bicep` makes without asking first. The subscription is a $50 a month practice credit, and AKTABYA runs there as a free practice deployment: keep it on Free plans.
 - 3D objects: code first. Meshy only as the `meshy-model` skill says, and always picture first (Meshy draws a picture, Damir approves it, shape and texture are made from it); never a Meshy call that costs credits before telling Damir what and how much, and every model recorded in the ledger in `ai/knowledge/models.md`.
 - New npm dependencies need a reason the existing ones cannot cover.
 - Every world must keep working without WebGL and with reduced motion (see `ai/knowledge/engine.md`).

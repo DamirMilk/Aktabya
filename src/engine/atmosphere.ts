@@ -89,18 +89,30 @@ export function installAtmosphere(): void {
   #endif`;
   THREE.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
     varying vec3 vFogRay;
+    uniform float uObjectVeil;
     ${atmosphereGLSL}
   #endif`;
   THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
     gl_FragColor.rgb = haze(gl_FragColor.rgb, vFogRay);
+    if (uObjectVeil > 0.) gl_FragColor.rgb = mix(gl_FragColor.rgb, skyColor(normalize(vec3(vFogRay.x, max(vFogRay.y, 0.), vFogRay.z))), uObjectVeil);
   #endif`;
 
   // Every material compiles with the shared uniforms. If you write your own
-  // onBeforeCompile, start it with Object.assign(shader.uniforms, atmosphereUniforms).
-  THREE.Material.prototype.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, atmosphereUniforms);
+  // onBeforeCompile, start it with Object.assign(shader.uniforms, atmosphereFor(material)).
+  THREE.Material.prototype.onBeforeCompile = function (this: THREE.Material, shader) {
+    Object.assign(shader.uniforms, atmosphereFor(this));
   };
 }
+
+/**
+ * How far one material is still hidden in the fog, 0 to 1. `warm` sets it to 1 when something new
+ * is ready and lets it fall to 0, so the object comes out of the mist instead of popping up.
+ * One per material: a uniform left out of a shader reads 0, which is the safe default.
+ */
+export const veilOf = (material: THREE.Material): { value: number } => (material.userData.veil ??= { value: 0 });
+
+/** The uniforms a material's shader needs for fog: the shared ones and its own veil. */
+export const atmosphereFor = (material: THREE.Material) => ({ ...atmosphereUniforms, uObjectVeil: veilOf(material) });
 
 export function applyAtmosphere(m: Mood, time: number): void {
   const u = atmosphereUniforms;

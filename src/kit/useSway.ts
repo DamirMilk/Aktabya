@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { atmosphereUniforms } from '../engine/atmosphere';
+import { atmosphereFor } from '../engine/atmosphere';
 
 /**
  * An ordinary material for plants that stand on y = 0 and bend in the wind: the higher up, the
@@ -10,7 +10,7 @@ export function useSway(color: string, amount: number): THREE.MeshStandardMateri
   const material = useMemo(() => {
     const m = new THREE.MeshStandardMaterial({ color, roughness: 1, side: THREE.DoubleSide });
     m.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, atmosphereUniforms, { uSway: { value: amount } });
+      Object.assign(shader.uniforms, atmosphereFor(m), { uSway: { value: amount } });
       shader.vertexShader = `uniform float uTime, uSway;\n${shader.vertexShader}`.replace(
         '#include <begin_vertex>',
         /* glsl */ `#include <begin_vertex>

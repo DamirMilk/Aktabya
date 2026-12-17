@@ -2,6 +2,10 @@
 
 Things that cost time once, or would have. Newest first. Format: date, what happened, what to do. Keep under 150 lines: merge or delete entries that stopped being true.
 
+## 2026-12-18 Sound of a release that left the page played on for good
+
+Jumping around (a cover, Releases, another cover, Play all) made the background loud and unstoppable until a refresh. `sound.init(stops)` swapped the list, and channels of releases no longer in it were never updated again: their ambience stayed up, and their songs restarted at their end (the visitor was "not at them"). On top of that, every fade to silence closed a channel and the next frame opened a new one, so wheeling back and forth stacked copies. `updateChannels` now fades out every channel it did not touch this frame, `set` keeps a silent channel a few seconds and reuses it, and `finish` only restarts the song's live channel. Measure it in `npm run dev`: `await import('/src/engine/sound.ts')` in the page is the app's own instance (restart the dev server after editing, or hot reload hands out another copy), and an `AnalyserNode` on `sound.master` gives the loudness.
+
 ## 2026-12-17 A fourth open pull request gets no preview, and previews play no new audio
 
 With three pull requests open, the fourth one's `deploy` job failed with "This Static Web App already has the maximum number of staging environments": the Free plan has 3 (see `ai/knowledge/azure.md`). Its tests still pass and it can be merged; or merge or close another pull request and re-run the job. Separately, a preview site plays no song a pull request adds: its mp3 is uploaded to storage only from `main`. Listen with `npm run dev`, or on the live site after merging.

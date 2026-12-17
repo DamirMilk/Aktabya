@@ -106,6 +106,41 @@ export function checkShots(slug: string, shots: Shot[]): void {
   });
 }
 
+/** How long the camera takes, at the end of a song, to turn and travel to the next song's stop, by default. */
+export const TRAVEL_SECONDS = 18;
+
+/** Metres a second on the way to the next stop: a calm drone's pace. */
+export const TRAVEL_SPEED = 12;
+
+/** Seconds for a way of `metres`, at TRAVEL_SPEED, between 8 and 30. */
+export const travelSeconds = (metres: number) => Math.min(30, Math.max(8, metres / TRAVEL_SPEED));
+
+/** Metres the camera moves between two `at`s. */
+export function wayLength(shots: Shot[], from: number, to: number, steps = 120): number {
+  let length = 0;
+  let before = sampleCamera(shots, from).position;
+  for (let i = 1; i <= steps; i++) {
+    const p = sampleCamera(shots, from + ((to - from) * i) / steps).position;
+    length += Math.hypot(p[0] - before[0], p[1] - before[1], p[2] - before[2]);
+    before = p;
+  }
+  return length;
+}
+
+/**
+ * While a song plays the camera stays on its subject, and only near the end sets off for the next
+ * stop, arriving as the song ends. After `elapsed` of `duration` seconds: `stay` is how far through
+ * the stay it is (0 to 1, the stop's slow creep), `go` how far along the way to the next stop (0 to
+ * 1, eased in and out). The way takes the last `travel` seconds, at most a third of the song.
+ */
+export function stayThenGo(elapsed: number, duration: number, travel = TRAVEL_SECONDS): { stay: number; go: number } {
+  if (duration <= 0) return { stay: 1, go: 1 };
+  const way = Math.min(travel, duration / 3);
+  const stay = duration - way;
+  if (elapsed < stay) return { stay: Math.max(elapsed, 0) / stay, go: 0 };
+  return { stay: 1, go: eased(elapsed - stay, way, Math.min(4, way / 3)) };
+}
+
 /**
  * How far along its glide a song is, 0 to 1, after `elapsed` of `duration` seconds: speeding up over
  * the first `ease` seconds and slowing down over the last, steady in between. So the camera sets off

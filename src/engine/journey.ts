@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type * as THREE from 'three';
-import { checkShots, eased, sampleCamera, steady } from './cameraPath';
+import { checkShots, sampleCamera, stayThenGo, steady, travelSeconds, wayLength } from './cameraPath';
 import { atOf, focusOf, glideEnd, layoutOf, shotsOf, songLevel, type Layout } from './layout';
 import { moodAt, moodKeys, type Mood, type MoodKey } from './mood';
 import { boundaries, locate, progressOf, stepFrom, type Mark, type RouteState } from './route';
@@ -86,7 +86,15 @@ class Journey {
   private glideWorld = 0;
   private playing: Playback | null = null;
   /** Song position when the camera arrived at the song, so the glide covers what is left of it. */
-  private baseline: { song: number; time: number; way: (t: number) => number; floor: number } | null = null;
+  private baseline: {
+    song: number;
+    time: number;
+    from: number;
+    stay: number;
+    way: (t: number) => number;
+    travel: number;
+    floor: number;
+  } | null = null;
   /** After a song ended: keep the camera where it got to until the scroll catches up. */
   private hold: { index: number; at: number } | null = null;
   /**
@@ -245,15 +253,22 @@ class Journey {
       if (!this.baseline || this.baseline.song !== song) {
         // From where the camera is, which after scrolling by hand can be partway to the next stop.
         const from = Math.max(atOf(layout, layout.songs[song].start, first, last), scroll + this.glide);
+        // It stays on the song's subject (the stop's creep, to the end of its mark) and only near the
+        // end of the song travels on to the next stop (stayThenGo).
+        const stay = Math.max(from, atOf(layout, layout.songs[song].end, first, last));
         const to = atOf(layout, glideEnd(layout, song), first, last);
         const way =
-          this.stops[index].glide === 'steady' ? steady(this.shots[index], from, to) : (t: number) => from + (to - from) * t;
+          this.stops[index].glide === 'steady' ? steady(this.shots[index], stay, to) : (t: number) => stay + (to - stay) * t;
         // Never behind where the camera is now: after scrolling by hand that is the scroll itself.
-        this.baseline = { song, time: p.current, way, floor: Math.min(0, this.glide) };
+        // The way on takes as long as its metres need at a calm pace (travelSeconds).
+        const travel = travelSeconds(wayLength(this.shots[index], stay, to));
+        this.baseline = { song, time: p.current, from, stay, way, travel, floor: Math.min(0, this.glide) };
       }
-      const left = p.duration - this.baseline.time;
-      const t = left > 1 ? eased(p.current - this.baseline.time, left) : 0;
-      target = Math.max(this.baseline.floor, this.baseline.way(t) - scroll);
+      const { from, stay, way, travel, time, floor } = this.baseline;
+      const left = p.duration - time;
+      const phase = left > 1 ? stayThenGo(p.current - time, left, travel) : { stay: 0, go: 0 };
+      const at = phase.go > 0 ? way(phase.go) : from + (stay - from) * phase.stay;
+      target = Math.max(floor, at - scroll);
     }
 
     if (this.hold && (!settled || this.hold.index !== index || scroll >= this.hold.at)) this.hold = null;

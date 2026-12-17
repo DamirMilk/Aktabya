@@ -14,5 +14,6 @@
       "Bash(npm run sync-ai*)",
       "Bash(npm run optimize-model*)"
     ]
-  }
+  },
+  "attribution": { "commit": "", "pr": "" }
 }

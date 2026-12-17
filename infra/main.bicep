@@ -11,8 +11,8 @@ param location string = 'westeurope'
 @description('Extra sites allowed to play the audio, such as a custom domain: [\'https://aktabya.com\'].')
 param extraOrigins array = []
 
-@description('The GitHub repository whose workflow (.github/workflows/site.yml) deploys the site.')
-param githubRepo string = 'DamirMilk/Aktabya'
+@description('The GitHub repository whose workflow (.github/workflows/site.yml) deploys the site, as GitHub names it in its tokens: owner@ownerId/repo@repoId. The IDs are in the "subject claim" that azure/login prints, or from the GitHub API (owner.id, id of the repository).')
+param githubRepo string = 'DamirMilk@53854703/Aktabya@1499219965'
 
 // The site. Free plan: global CDN, HTTPS, 2 custom domains, 250 MB of files (the audio is not in there).
 resource site 'Microsoft.Web/staticSites@2023-12-01' = {

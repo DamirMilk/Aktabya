@@ -7,7 +7,7 @@ Setup steps for people are in `infra/README.md`. This file is the facts.
 | Resource | Name | Notes |
 | --- | --- | --- |
 | Static Web App, Free | `aktabya-site` | Serves `dist/`. 250 MB per app, 100 GB traffic a month per subscription, 2 custom domains, 3 preview environments (one per open pull request). Not linked to a repo; deployed with its deploy token. `public/staticwebapp.config.json` sets caching and MIME types. |
-| User-assigned managed identity | `aktabya-github` | What GitHub Actions logs in as. Federated credentials for `repo:<githubRepo>:ref:refs/heads/main` and `repo:<githubRepo>:pull_request` (OIDC, no secret), Contributor on `rg-aktabya`. Free. |
+| User-assigned managed identity | `aktabya-github` | What GitHub Actions logs in as. Federated credentials for `repo:<githubRepo>:ref:refs/heads/main` and `repo:<githubRepo>:pull_request` (OIDC, no secret), where `githubRepo` is `DamirMilk@53854703/Aktabya@1499219965`: GitHub puts the owner's and the repository's numeric IDs in its token subjects, and Azure compares them as exact text, Contributor on `rg-aktabya`. Free. |
 | Storage account, Standard LRS, Hot | `aktabyaaudio` + hash (output `storageAccount`) | Container `audio`, anonymous read on blobs. CORS allows the site's default hostname, localhost 5173/4173, and `extraOrigins`. |
 
 Chosen as cheapest and fastest for a static site with heavy audio: about $0-1 a month, CDN for the site. App Service B1 was considered (about $13 a month, one region, no CDN) and rejected.

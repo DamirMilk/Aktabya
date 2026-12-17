@@ -2,6 +2,10 @@
 
 Things that cost time once, or would have. Newest first. Format: date, what happened, what to do. Keep under 150 lines: merge or delete entries that stopped being true.
 
+## 2026-12-17 GitHub's token subject has the account and repository IDs in it
+
+The first deploy failed at `azure/login` with `AADSTS700213 No matching federated identity record`: GitHub sent `repo:DamirMilk@53854703/Aktabya@1499219965:pull_request`, the federated credential expected `repo:DamirMilk/Aktabya:pull_request`. Azure compares the subject as exact text. `githubRepo` in `infra/main.bicep` is written with the IDs; for another repository, copy it from the "subject claim" line `azure/login` prints.
+
 ## 2026-12-17 The camera lurched at every song change
 
 When a song ended, the camera (already at the next stop) shot ahead and fell back while the page scrolled to the next song. Three causes stacked: the glide offset was smoothed on its own, so scroll + glide overshot while the scroll caught up; for a few frames nothing led and the camera snapped to the scroll, which sits 0.1 screens (about 9 m) past the stop; and the glide stopped dead and started at full speed. Fixed in `journey.ts` (the glide gives up what the scroll gains while songs lead, holds still in between, follows songs exactly, `eased` in and out). To check, measure camera speed in metres per second around a song change, not in path units: a path unit is far more metres between stops than at one.

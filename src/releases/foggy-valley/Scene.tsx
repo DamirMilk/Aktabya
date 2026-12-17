@@ -1,13 +1,38 @@
-import { Birds, Boat, CHUNK, fbm, Mist, Pines, Rocks, smoothstep, TerrainChunk, useSpots, Water, Zone } from '../../kit';
+import { Boat, CHUNK, fbm, Pines, smoothstep, TerrainChunk, useSpots, Water, Within, Zone } from '../../kit';
 import { toCamera } from './corridor';
-import { height, river, RIVER_LEVEL, TARN } from './terrain';
+import { PADS } from './places';
+import { height, river, RIVER_LEVEL, riverLevel, TARN } from './terrain';
+import { close, PINE, SIGHT } from './zones/common';
+import Bridge from './zones/Bridge';
+import Chapel from './zones/Chapel';
+import Clearing from './zones/Clearing';
+import Clouds from './zones/Clouds';
+import { FALL } from './zones/Gorge';
+import Gorge from './zones/Gorge';
+import Meadow from './zones/Meadow';
+import Mill from './zones/Mill';
+import Ridge from './zones/Ridge';
+import River from './zones/River';
+import Tarn from './zones/Tarn';
+import Woods from './zones/Woods';
+
+/** One zone per stop, in the order of the album. Reach is at least twice what the fog lets you see, no more: a zone stays 150 m longer, and everything in it is drawn. */
+const PLACES = [
+  { center: [0, -100], reach: 450, Place: River },
+  { center: [14, -262], reach: 400, Place: Bridge },
+  { center: [30, -586], reach: 400, Place: Mill },
+  { center: [30, -905], reach: 400, Place: Meadow },
+  { center: [250, -1090], reach: 300, Place: Woods },
+  { center: [480, -1236], reach: 350, Place: Clearing },
+  { center: [712, -1260], reach: 400, Place: Chapel },
+  { center: [FALL.lip[0] - 10, FALL.lip[2] + 20], reach: 450, Place: Gorge },
+  { center: [TARN.x, TARN.z], reach: 450, Place: Tarn },
+  { center: [1410, -1885], reach: 450, Place: Ridge },
+  { center: [1650, -2005], reach: 800, Place: Clouds },
+] as const;
 
 const GROUND = { height, flat: '#2c332c', steep: '#1d211f', grain: 0.9 };
 const WATER = { deep: '#1c2625', shallow: '#39463f', bed: height };
-const PINE = '#141d19';
-
-/** Detailed trees only where the camera passes close by; they cost 25 times as much. */
-const close = (x: number, z: number) => toCamera(x, z) < 34;
 
 /** The squares of ground worth building: around the camera's way, and out to the peaks at the end. */
 const SQUARES = (() => {
@@ -38,6 +63,7 @@ function forest(x: number, z: number): number {
   let thick = 1;
   if (z < -700 && z > -1010) thick *= smoothstep(62, 84, away); // The sheep meadow.
   thick *= smoothstep(34, 46, Math.hypot(x - 484, z + 1236)); // The woodcutter's clearing.
+  for (const { of } of PADS) if (Math.hypot(x - of.position[0], z - of.position[2]) < 22) return 0; // Room around the buildings.
   if (thick === 0) return 0;
   const y = height(x, z);
   if (y < 1.4 || y > 300) return 0;
@@ -56,47 +82,12 @@ function Trees({ x: cx, z: cz }: { x: number; z: number }) {
     if (chance > forest(x, z) || toCamera(x, z) < 6 + size * 0.25) return null;
     return { position: [x, height(x, z) - 0.4, z], scale: size, rotation: [(rand() - 0.5) * 0.08, turn, (rand() - 0.5) * 0.08] };
   });
-  return spots.length > 0 && <Pines spots={spots} color={PINE} near={close} />;
-}
-
-/** The first two stops. */
-function River() {
-  const trees = useSpots(2600, 11, (rand) => {
-    const x = (rand() - 0.5) * 330;
-    const z = 110 - rand() * 470;
-    const y = height(x, z);
-    const open = fbm(x * 0.03 + 40, z * 0.03) < -0.08;
-    if (y < 1.4 || open || Math.abs(x - river(z)) < 15) return null;
-    // Keep the flight path free.
-    if (z > 20 && Math.abs(x - 4) < 16) return null;
-    return { position: [x, y - 0.4, z], scale: 7 + rand() * rand() * 15, rotation: [(rand() - 0.5) * 0.08, rand() * 6.28, (rand() - 0.5) * 0.08] };
-  });
-
-  const stones = useSpots(90, 5, (rand) => {
-    const z = 70 - rand() * 260;
-    const side = rand() > 0.5 ? 1 : -1;
-    const x = river(z) + side * (7.5 + rand() * 6);
-    const s = 0.3 + rand() * rand() * 1.8;
-    return { position: [x, height(x, z) + s * 0.15, z], scale: [s * 1.3, s * 0.75, s], rotation: [rand(), rand() * 6, rand()] };
-  });
-
   return (
-    <>
-      <Pines spots={trees} color={PINE} near={close} />
-      <Rocks spots={stones} color="#3a403c" seed={3} />
-      <Birds center={[10, 42, -70]} radius={46} count={16} color="#1a2120" size={1.8} />
-      <Mist
-        opacity={0.62}
-        banks={[
-          { position: [-20, 15, 20], size: [130, 30] },
-          { position: [26, 9, -12], size: [120, 24] },
-          { position: [-18, 7, -46], size: [110, 20] },
-          { position: [22, 14, -92], size: [170, 36] },
-          { position: [-34, 20, -130], size: [190, 44] },
-          { position: [10, 26, -190], size: [260, 60] },
-        ]}
-      />
-    </>
+    spots.length > 0 && (
+      <Within center={[(cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK]} distance={SIGHT + CHUNK * 0.71}>
+        <Pines spots={spots} color={PINE} near={close} />
+      </Within>
+    )
   );
 }
 
@@ -112,16 +103,18 @@ export default function FoggyValley() {
 
       {REACHES.map(({ center, area }) => (
         <Zone key={center[1]} center={center}>
-          <Water {...WATER} level={RIVER_LEVEL} waves={0.06} center={center} area={area} />
+          <Water {...WATER} level={riverLevel(center[1])} waves={0.06} center={center} area={area} />
         </Zone>
       ))}
       <Zone center={[TARN.x, TARN.z]}>
         <Water {...WATER} level={TARN.level} waves={0} center={[TARN.x, TARN.z]} area={[220, 220]} />
       </Zone>
 
-      <Zone center={[0, -100]}>
-        <River />
-      </Zone>
+      {PLACES.map(({ center, reach, Place }, i) => (
+        <Zone key={i} center={center as [number, number]} reach={reach}>
+          <Place />
+        </Zone>
+      ))}
       {/* Outside the zones: its lantern is a real light (see Zone). */}
       <Boat position={[river(-58) + 1, RIVER_LEVEL, -58]} heading={0.9} scale={1.15} lantern="#ffb45e" />
     </>

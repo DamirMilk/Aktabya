@@ -17,5 +17,5 @@ export default defineSong({
     { position: [-11.5, 5.5, -400], target: [-4.5, 6, -480] },
     { position: [-8.5, 6, -470], target: [14, 7, -560] },
   ],
-  view: { position: [-6, 6.5, -536], target: [27, 7.5, -586], fov: 52 },
+  view: { position: [8, 6.5, -562], target: [28, 5.5, -589], fov: 52 },
 });

@@ -1,5 +1,6 @@
 // The ground of the whole album, as one height function. No Three.js and no DOM, so the camera test can use it.
 import { fbm, noise, ridge, smoothstep } from '../../kit/noise';
+import { PADS } from './places';
 
 /**
  * The river runs north (towards -z) from the first stop to the sheep meadow at z -900. There the
@@ -13,8 +14,17 @@ export const river = (z: number) =>
 
 export const RIVER_LEVEL = -0.5;
 
+/** Where the weir at the mill holds the river back. */
+export const WEIR = -600;
+
+/** The river's surface: higher above the weir. */
+export const riverLevel = (z: number) => (z < WEIR ? RIVER_LEVEL + 0.7 : RIVER_LEVEL);
+
 /** The mountain lake. */
 export const TARN = { x: 1085, z: -1665, level: 258, radius: 78 };
+
+/** The island in it, with its one tree. */
+export const ISLAND = { x: 1052, z: -1668, radius: 10, top: 2.2 };
 
 /** Where the river valley hands over to the mountain. */
 const HANDOVER = [-760, -960] as const;
@@ -186,6 +196,22 @@ export function height(x: number, z: number): number {
   // The lake's basin.
   const shore = Math.hypot(x - TARN.x, (z - TARN.z) * 1.15) / TARN.radius + noise(x * 0.03, z * 0.03) * 0.12;
   if (shore < 1.25) y += (TARN.level + (shore - 1) * 14 - y) * (1 - smoothstep(0.95, 1.25, shore));
+
+  // The island: a low hump of rock and turf.
+  const off = Math.hypot(x - ISLAND.x, z - ISLAND.z) / ISLAND.radius + noise(x * 0.2, z * 0.2) * 0.15;
+  if (off < 1.6) y = Math.max(y, TARN.level + ISLAND.top - Math.pow(off, 2) * (ISLAND.top + 1.2));
+
+  // Level ground under the buildings.
+  for (const { of, half, level, margin } of PADS) {
+    const dx = x - of.position[0];
+    const dz = z - of.position[2];
+    const c = Math.cos(of.turn);
+    const s = Math.sin(of.turn);
+    const u = Math.abs(dx * c - dz * s) - half[0] * Math.abs(of.scale[0]);
+    const v = Math.abs(dx * s + dz * c) - half[1] * Math.abs(of.scale[2]);
+    const out = Math.hypot(Math.max(u, 0), Math.max(v, 0));
+    if (out < margin) y += (level - y) * (1 - smoothstep(0, margin, out));
+  }
 
   for (const p of PEAKS) {
     const d = Math.hypot(x - p.x, z - p.z);

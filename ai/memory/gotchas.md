@@ -2,9 +2,13 @@
 
 Things that cost time once, or would have. Newest first. Format: date, what happened, what to do. Keep under 150 lines: merge or delete entries that stopped being true.
 
+## 2026-12-17 A zone's 150 m of hysteresis draws a whole forest nobody can see
+
+Coming up the valley, the river zone (2,600 trees in one instanced mesh) stayed built 600-700 m behind the camera, and a zone whose song comes next loads early, so the meadow drew 2.1 M triangles where a fresh visit drew 1.1 M. Fog hides everything past about 260 m, but nothing stopped the drawing. Keep `reach` to about twice the fog's range, split anything big into blocks (`blocks()` in `foggy-valley/zones/common.ts`), and wrap each in `<Within>` so blocks lost in the fog are skipped. Measure along the glide, not only at the stops: shots from a fresh page miss it.
+
 ## 2026-12-16 The first object with a new kind of material freezes the picture
 
-The browser compiles a shader when it is first drawn: 50-250 ms of standstill, once per kind of material, so a second ride over the same stretch looks fine. `Zone` now hides a new object until its shader is compiled in the background (`src/engine/warm.ts`). Anything new that appears during the flight belongs in a Zone. To measure it, scroll through the production build in a fresh browser profile; the second pass proves nothing.
+The browser compiles a shader when it is first drawn, and uploads a model's textures then too: 50-250 ms of standstill, once each, so a second ride over the same stretch looks fine. `Zone` hides a new object until its shader is compiled in the background and its textures are uploaded, one per frame (`src/engine/warm.ts`). Anything new that appears during the flight belongs in a Zone. To measure it, scroll through the production build in a fresh browser profile; the second pass proves nothing. The hand-over from Foggy Valley to the next world still stalls about 280 ms (already so in Phase 2).
 
 ## 2026-12-16 A light inside a Zone stalls the picture when the zone comes or goes
 

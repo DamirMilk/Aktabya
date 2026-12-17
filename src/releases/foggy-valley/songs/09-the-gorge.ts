@@ -12,7 +12,10 @@ export default defineSong({
   // Put the mp3 in public/audio/foggy-valley/09-the-gorge.mp3 and remove the //.
   // audio: '/audio/foggy-valley/09-the-gorge.mp3',
   // In front of the pool, looking up the waterfall.
+  // Up out of the roofless chapel first, then down to the pool.
   via: [
+    { position: [715, 167, -1256.5], target: [740, 170, -1240] },
+    { position: [713, 176, -1263], target: [760, 168, -1290] },
     { position: [775, 170, -1290], target: [850, 170, -1365] },
     { position: [862, 173, -1378], target: [915, 180, -1470] },
   ],

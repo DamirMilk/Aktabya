@@ -11,11 +11,11 @@ export default defineSong({
   length: '0:40',
   // Put the mp3 in public/audio/foggy-valley/08-the-chapel.mp3 and remove the //.
   // audio: '/audio/foggy-valley/08-the-chapel.mp3',
-  // Through the chapel's window, out over the drop.
+  // In over the chapel's low end wall; from inside, through its window, out over the drop.
   via: [
-    { position: [575, 146, -1261], target: [680, 156, -1268] },
-    { position: [690, 163, -1272], target: [738, 158, -1238] },
+    { position: [575, 146, -1261], target: [680, 160, -1268] },
+    { position: [694, 174, -1275], target: [730, 160, -1235] },
   ],
-  view: { position: [716, 162.5, -1254], target: [790, 118, -1120], fov: 58 },
+  view: { position: [713.1, 162, -1259.2], target: [758, 133, -1176], fov: 58 },
   atmosphere: { fog: { base: 145 } },
 });

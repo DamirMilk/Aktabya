@@ -9,6 +9,12 @@ Read `ai/knowledge/models.md` first: the pipeline facts and the ledger of models
 
 > **Every Meshy model is made picture first: picture, then shape from the picture at full detail, reduced here, then texture from the same picture.**
 > Never a model straight from a text prompt, never shape and texture in one call, never Meshy's own remesh. No exceptions without Damir saying so.
+
+**Only Damir generates.** Meshy runs on his paid account, which carries the commercial licence. When the Meshy tools are not in this session, or the person you are working with is not Damir, do not generate, and never sign in to Meshy with another account. Instead:
+- reuse or recolour a model from the ledger in `ai/knowledge/models.md`, or build the object in code if section 1 allows it;
+- otherwise put a simple stand-in from the kit where the object goes, with a comment `// Meshy candidate: <object>, <what it must look like>`, and say so at the end of the work, so Damir can make the real model later.
+
+Sections 1 and 5 and the budgets still apply to everyone.
 >
 > Why: what Meshy does best is texture, and the texture is only as good as the picture it is painted from. Tested on the mill house, 2026-12-16: from text, a plain grey box with soft lumps; from a picture Meshy drew first, moss in the joints, worn slates, a sagging ridge, real window frames and a plank door, right first time, for 39 credits.
 

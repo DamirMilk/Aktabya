@@ -3,7 +3,7 @@ import type * as THREE from 'three';
 import { checkShots, sampleCamera, steady } from './cameraPath';
 import { atOf, focusOf, glideEnd, layoutOf, shotsOf, songLevel, type Layout } from './layout';
 import { moodAt, moodKeys, type Mood, type MoodKey } from './mood';
-import { boundaries, clamp, locate, progressOf, type RouteState } from './route';
+import { boundaries, clamp, locate, progressOf, stepFrom, type Mark, type RouteState } from './route';
 import type { Shot, Stop, Vec3 } from './types';
 
 /**
@@ -30,6 +30,8 @@ interface Published {
   entered: boolean;
   /** Stop being left during a jump, so it stays loaded. */
   leaving: number | null;
+  /** The visitor paused: the song and the camera's glide hold. */
+  paused: boolean;
 }
 
 const JUMP_SECONDS = 2.2;
@@ -59,6 +61,8 @@ class Journey {
   /** Where `centre` is going: the scroll itself, not smoothed. */
   private heading = 0.5;
   pointer = { x: 0, y: 0, sx: 0, sy: 0 };
+  /** Where the visitor turned the camera's head by dragging, in radians. It drifts back when let go. */
+  look = { yaw: 0, pitch: 0, held: false };
   /** 1 behind the entry screen, 0 after it. */
   defocus = 1;
   time = 0;
@@ -81,7 +85,7 @@ class Journey {
   private hold: { index: number; at: number } | null = null;
   /** Scroll events before this time come from goTo, not from the visitor. */
   private quietUntil = 0;
-  private published: Published = { active: 0, album: true, song: null, settled: true, entered: false, leaving: null };
+  private published: Published = { active: 0, album: true, song: null, settled: true, entered: false, leaving: null, paused: false };
   private listeners = new Set<() => void>();
 
   get reducedMotion() {
@@ -118,6 +122,10 @@ class Journey {
     const p = this.pointer;
     p.sx += (p.x - p.sx) * ease(2.5);
     p.sy += (p.y - p.sy) * ease(2.5);
+    if (!this.look.held) {
+      this.look.yaw -= this.look.yaw * ease(0.6);
+      this.look.pitch -= this.look.pitch * ease(0.6);
+    }
     this.defocus += ((this.published.entered ? 0 : 1) - this.defocus) * ease(1.6);
 
     // A jump waits for its destination to be built. Without 3D there are no worlds to wait for.
@@ -305,6 +313,36 @@ class Journey {
 
   enter() {
     this.publish({ entered: true });
+  }
+
+  get paused() {
+    return this.published.paused;
+  }
+
+  set paused(paused: boolean) {
+    this.publish({ paused });
+  }
+
+  /** Every album title and song on the site, in order. */
+  private get marks(): Mark[] {
+    return this.stops.flatMap((stop, index) => [
+      { index, song: null, at: this.centreOf(index) },
+      ...stop.songs.map((_, song) => ({ index, song, at: this.centreOf(index, song) })),
+    ]);
+  }
+
+  /** Go to the next (1) or previous (-1) album title or song, from where the camera is now. */
+  step(dir: 1 | -1) {
+    // While a song plays the camera glides ahead of the scroll: back means before the song, not to its start.
+    const from = dir > 0 ? Math.max(this.playhead, this.centre) : Math.min(this.playhead, this.centre);
+    const to = stepFrom(this.marks, from, dir);
+    if (to) this.goTo(to.index, to.song);
+  }
+
+  /** Start an album from its first song. */
+  playAlbum(index: number) {
+    this.paused = false;
+    if (this.stops[index].songs.length > 0) this.goTo(index, 0);
   }
 
   private publish(next: Partial<Published>) {

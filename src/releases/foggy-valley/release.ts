@@ -27,6 +27,8 @@ export default defineRelease({
     { position: [1690, 478, -2030], target: [2200, 420, -2310], fov: 56 },
   ],
   glide: 'steady',
+  // Twelve songs and their waypoints make a long scroll; a little less per song keeps it a journey.
+  pace: 0.85,
 
   sound: { ambience: 'wind' },
   scene: () => import('./Scene'),

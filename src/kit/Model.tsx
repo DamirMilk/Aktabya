@@ -19,7 +19,45 @@ const withMeshopt = (loader: GLTFLoader) => void loader.setMeshoptDecoder(Meshop
 
 /** The loaded model. Suspends while loading; prefer <Model> and <ModelScatter>, which handle that. */
 export function useModel(url: string) {
-  return useLoader(GLTFLoader, url, withMeshopt);
+  const gltf = useLoader(GLTFLoader, url, withMeshopt);
+  useHold(url, gltf.scene);
+  return gltf;
+}
+
+/**
+ * A loaded model stays in the loader's cache, with its textures on the graphics card, for good.
+ * So each one counts who uses it, and when nobody has for a while (its zone is gone), it is
+ * thrown away. The wait covers a zone flickering at its edge and Repeat coming straight back.
+ */
+const FREE_AFTER = 15000;
+const users = new Map<string, number>();
+const timers = new Map<string, number>();
+
+function useHold(url: string, scene: THREE.Object3D) {
+  useEffect(() => {
+    users.set(url, (users.get(url) ?? 0) + 1);
+    clearTimeout(timers.get(url));
+    return () => {
+      const left = (users.get(url) ?? 1) - 1;
+      users.set(url, left);
+      if (left === 0) timers.set(url, window.setTimeout(() => free(url, scene), FREE_AFTER));
+    };
+  }, [url, scene]);
+}
+
+function free(url: string, scene: THREE.Object3D) {
+  if ((users.get(url) ?? 0) > 0) return;
+  timers.delete(url);
+  useLoader.clear(GLTFLoader, url);
+  scene.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.geometry.dispose();
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
+      m.dispose();
+    }
+  });
 }
 
 /**
@@ -34,30 +72,45 @@ interface ModelProps {
   rotation?: Vec3;
   scale?: number | Vec3;
   color?: string;
+  /**
+   * A lighter version of the same model (made with optimize-model from the same file), drawn
+   * beyond `distance` metres. For heavy models that are also seen from far away.
+   */
+  far?: { url: string; distance: number };
 }
+
+const copyOf = (scene: THREE.Object3D, color?: string) => {
+  const copy = scene.clone(true);
+  if (color) {
+    const material = flatMaterial(color);
+    copy.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = material;
+    });
+  }
+  return copy;
+};
 
 function LoadedModel({ url, position, rotation, scale = 1, color }: ModelProps) {
   const gltf = useModel(url);
-  const object = useMemo(() => {
-    const copy = gltf.scene.clone(true);
-    if (color) {
-      const material = flatMaterial(color);
-      copy.traverse((o) => {
-        if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = material;
-      });
-    }
-    return copy;
-  }, [gltf, color]);
+  const object = useMemo(() => copyOf(gltf.scene, color), [gltf, color]);
   return <primitive object={object} position={position} rotation={rotation} scale={scale} />;
+}
+
+function LoadedLevels({ url, far, position, rotation, scale = 1, color }: ModelProps & { far: NonNullable<ModelProps['far']> }) {
+  const near = useModel(url);
+  const away = useModel(far.url);
+  const lod = useMemo(() => {
+    const l = new THREE.LOD();
+    l.addLevel(copyOf(near.scene, color), 0);
+    l.addLevel(copyOf(away.scene, color), far.distance);
+    return l;
+  }, [near, away, color, far.distance]);
+  return <primitive object={lod} position={position} rotation={rotation} scale={scale} />;
 }
 
 /** One placed model. The rest of the scene does not wait for it to load. */
 export function Model(props: ModelProps) {
-  return (
-    <Suspense fallback={null}>
-      <LoadedModel {...props} />
-    </Suspense>
-  );
+  return <Suspense fallback={null}>{props.far ? <LoadedLevels {...props} far={props.far} /> : <LoadedModel {...props} />}</Suspense>;
 }
 
 interface ScatterProps {

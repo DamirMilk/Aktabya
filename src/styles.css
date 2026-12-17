@@ -255,6 +255,32 @@ ol {
   color: var(--horizon);
 }
 
+.button.play {
+  margin-top: 1.75rem;
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.button.play + .links {
+  margin-top: 0.75rem;
+}
+
+.button.play:hover {
+  background: transparent;
+  color: var(--ink);
+}
+
+/* The world can be looked around in by dragging (see Journey). */
+main {
+  cursor: grab;
+}
+
+.looking,
+.looking * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
 .button[aria-disabled] {
   opacity: 0.55;
   border-style: dashed;

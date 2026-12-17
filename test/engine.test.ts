@@ -159,3 +159,23 @@ test('a steady glide covers the same distance in every part of the song', () => 
     assert.ok(part > 0.07 && part < 0.13, `part ${i + 1} of 10 covers ${(part * 100).toFixed(1)}% of the way`);
   }
 });
+
+test('the arrows step through every album title and song, from wherever the camera is', async () => {
+  const { stepFrom } = await import('../src/engine/route.ts');
+  const marks = [
+    { index: 0, song: null, at: 0.5 },
+    { index: 0, song: 0, at: 2.1 },
+    { index: 0, song: 1, at: 4.1 },
+    { index: 1, song: null, at: 6.5 },
+  ];
+  // Standing at a song, or a little past it as the camera creeps on.
+  assert.equal(stepFrom(marks, 2.1, 1)?.song, 1);
+  assert.equal(stepFrom(marks, 2.3, -1)?.song, null);
+  assert.equal(stepFrom(marks, 4.2, 1)?.index, 1);
+  // Halfway between two songs: forwards to the next, back to the one just left.
+  assert.equal(stepFrom(marks, 3.1, 1)?.song, 1);
+  assert.equal(stepFrom(marks, 3.1, -1)?.song, 0);
+  // Nothing before the first or after the last.
+  assert.equal(stepFrom(marks, 0.5, -1), null);
+  assert.equal(stepFrom(marks, 6.5, 1), null);
+});

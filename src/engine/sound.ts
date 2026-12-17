@@ -20,6 +20,8 @@ export interface Levels {
   playback(p: Playback | null): void;
   /** A song reached its end. True if the journey takes it from there (moves on to the next song). */
   songEnded(index: number, song: number): boolean;
+  /** The visitor paused: songs hold where they are. */
+  readonly paused: boolean;
 }
 
 interface Channel {
@@ -105,12 +107,18 @@ class Sound {
 
   private resume() {
     void this.ctx?.resume();
-    for (const audio of this.songs) void audio.play().catch(() => undefined);
+    if (!this.paused) for (const audio of this.songs) void audio.play().catch(() => undefined);
   }
 
   private songs = new Set<HTMLAudioElement>();
+  private paused = false;
 
   update(levels: Levels) {
+    if (levels.paused !== this.paused) {
+      this.paused = levels.paused;
+      if (this.paused) for (const audio of this.songs) audio.pause();
+      else if (this.enabled) for (const audio of this.songs) void audio.play().catch(() => undefined);
+    }
     if (this.ctx && this.enabled) this.updateChannels(levels);
     this.updatePosition(levels);
   }
@@ -162,7 +170,7 @@ class Sound {
     if (this.position?.key !== key) this.position = { key, time: audio ? audio.currentTime : 0, ended: false };
     const p = this.position;
     if (heard) p.time = audio.currentTime;
-    else if (!p.ended) p.time += dt;
+    else if (!p.ended && !levels.paused) p.time += dt;
 
     const duration = audio && Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : this.durationOf(song);
     levels.playback({ ...focus, current: Math.min(p.time, duration), duration });
@@ -237,7 +245,7 @@ class Sound {
     audio.addEventListener('ended', () => this.finish(index, number, levels, audio));
     this.ctx!.createMediaElementSource(audio).connect(gain);
     this.songs.add(audio);
-    audio.play().catch((e) => console.warn(`[sound] ${stop.slug}/${song.slug}: cannot play ${url}`, e));
+    if (!this.paused) audio.play().catch((e) => console.warn(`[sound] ${stop.slug}/${song.slug}: cannot play ${url}`, e));
     cleanup.push(() => {
       this.songs.delete(audio);
       audio.pause();

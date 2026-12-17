@@ -8,7 +8,11 @@ Coming up the valley, the river zone (2,600 trees in one instanced mesh) stayed 
 
 ## 2026-12-16 The first object with a new kind of material freezes the picture
 
-The browser compiles a shader when it is first drawn, and uploads a model's textures then too: 50-250 ms of standstill, once each, so a second ride over the same stretch looks fine. `Zone` hides a new object until its shader is compiled in the background and its textures are uploaded, one per frame (`src/engine/warm.ts`). Anything new that appears during the flight belongs in a Zone. To measure it, scroll through the production build in a fresh browser profile; the second pass proves nothing. The hand-over from Foggy Valley to the next world still stalls about 280 ms (already so in Phase 2).
+The browser compiles a shader when it is first drawn, and uploads a model's textures then too: 50-250 ms of standstill, once each, so a second ride over the same stretch looks fine. `Zone` hides a new object until its shader is compiled in the background and its textures are uploaded, one per frame (`src/engine/warm.ts`). Anything new that appears during the flight belongs in a Zone. To measure it, scroll through the production build in a fresh browser profile; the second pass proves nothing. Neighbouring worlds are prepared the same way (`prepare`, called from `Precompile` in `Stage.tsx`). Compile for the render target the worlds are really drawn into (half float, no tone mapping): compiled for the screen, the programs are other variants and the first real draw compiles again. That cost 270 ms at every hand-over until 2026-12-17.
+
+## 2026-12-17 Loaded models never left the graphics card
+
+`useLoader` caches forever, so every model ever shown kept its textures on the GPU: 406 MB after one ride through Foggy Valley. `useModel` now counts its users and frees a model 15 s after the last one is gone (`src/kit/Model.tsx`); the same ride ends at 7 MB.
 
 ## 2026-12-16 A light inside a Zone stalls the picture when the zone comes or goes
 

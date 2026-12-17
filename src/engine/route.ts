@@ -48,3 +48,21 @@ export function progressOf(b: number[], index: number, centre: number): number {
 
 /** Scroll position (screens) where a stop has fully arrived. */
 export const arrivalOf = (b: number[], index: number) => (index === 0 ? 0 : b[index] + 0.02);
+
+/** A place the visitor can step to: an album's title (`song` null) or one of its songs. `at` in screens. */
+export interface Mark {
+  index: number;
+  song: number | null;
+  at: number;
+}
+
+/**
+ * The album title or song after (`dir` 1) or before (-1) the point `at`, across the whole site.
+ * Standing at a mark, or a little past it, counts as being at it.
+ */
+export function stepFrom(marks: Mark[], at: number, dir: 1 | -1): Mark | null {
+  const near = 0.3;
+  if (dir > 0) return marks.find((m) => m.at > at + near) ?? null;
+  for (let i = marks.length - 1; i >= 0; i--) if (marks[i].at < at - near) return marks[i];
+  return null;
+}

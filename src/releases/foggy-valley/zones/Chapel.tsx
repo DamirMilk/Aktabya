@@ -17,7 +17,8 @@ export default function Chapel() {
   }, []);
   return (
     <>
-      <Model {...model(CHAPEL)} />
+      {/* 80,000 triangles close by; from the glides it is a silhouette on its ledge. */}
+      <Model {...model(CHAPEL)} far={{ url: '/models/chapel-ruin-far.glb', distance: 100 }} />
       <Rocks spots={stones} color="#4a4f4b" kind="boulder" seed={9} />
       <Birds center={[760, 192, -1230]} radius={38} count={11} color="#101312" size={1.4} speed={0.8} />
     </>

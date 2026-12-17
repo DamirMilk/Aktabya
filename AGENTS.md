@@ -1,6 +1,6 @@
 # AGENTS.md
 
-AKTABYA is a band website. Every album is a 3D world (Three.js through React Three Fiber), every song a stop inside it, and scrolling flies the camera from song to song and from one world into the next. It is a static Vite build: no server, no database, no API. The site is hosted on Azure Static Web Apps and the mp3s on Azure Blob Storage, and every push to `main` publishes both through `azure-pipelines.yml`.
+AKTABYA is a band website. Every album is a 3D world (Three.js through React Three Fiber), every song a stop inside it, and scrolling flies the camera from song to song and from one world into the next. It is a static Vite build: no server, no database, no API. The site is hosted on Azure Static Web Apps and the mp3s on Azure Blob Storage, and every push to `main` publishes both through the GitHub Actions workflow `.github/workflows/site.yml`; every pull request gets a preview site of its own.
 
 ## Before you change anything
 
@@ -11,7 +11,7 @@ Read the one file that matches the task, then the code you are about to change:
 | Adding or editing a song or an album, placing the camera | `ai/knowledge/content-model.md`, and use the `add-song` or `new-album` skill |
 | Engine: scroll, camera path, transitions, sound, texts, timeline | `ai/knowledge/engine.md` |
 | A 3D object for a scene (building, bridge, boat, animal, prop), anything with Meshy or a .glb | `ai/knowledge/models.md`, and use the `meshy-model` skill |
-| Hosting, pipeline, Azure resources, costs | `ai/knowledge/azure.md`, `infra/README.md` |
+| Hosting, deploy workflow, Azure resources, costs | `ai/knowledge/azure.md`, `infra/README.md` |
 | Anything that failed in a surprising way | `ai/memory/gotchas.md` |
 
 `README.md` is the guide for the people adding songs. Keep it true when you change how that works.
@@ -24,7 +24,7 @@ Read the one file that matches the task, then the code you are about to change:
 - `src/ui/` the HTML on top: gate, header, album and song texts, timeline
 - `scripts/` `new-album` and `add-song`
 - `public/audio/<album>/` the mp3s. Served locally from here; in production from storage
-- `infra/main.bicep` the Azure resources; `azure-pipelines.yml` the deploy
+- `infra/main.bicep` the Azure resources; `.github/workflows/site.yml` the deploy
 - `ai/plans/` plans for bigger pieces of work, written to be handed to a session as they are
 - `ai/` this AI setup: `knowledge/` facts, `memory/gotchas.md` surprises, `skills/` step-by-step workflows (`add-song`, `new-album`, `meshy-model`). Tools that cannot load skills can read `ai/skills/*/SKILL.md` directly. `npm run sync-ai` copies skills and settings into `.claude/` for Claude Code
 

@@ -30,4 +30,4 @@ Read `ai/knowledge/content-model.md` first.
 
 6. **Check.** `npm test`, `npm run build`, then look at `/#<album>/<slug>`: the text reads against the sky, the camera is not inside anything, the previous and next stops still look right, and the glide from the song before arrives without a jolt.
 
-7. **Publish.** Commit the song file and the mp3 together and push to `main`. The pipeline uploads the audio before it publishes the site.
+7. **Publish.** Commit the song file and the mp3 together and push to `main`. The workflow (`.github/workflows/site.yml`) uploads the audio before it publishes the site.

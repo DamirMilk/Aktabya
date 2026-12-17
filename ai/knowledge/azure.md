@@ -6,20 +6,23 @@ Setup steps for people are in `infra/README.md`. This file is the facts.
 
 | Resource | Name | Notes |
 | --- | --- | --- |
-| Static Web App, Free | `aktabya-site` | Serves `dist/`. 250 MB per app, 100 GB traffic a month per subscription, 2 custom domains. Not linked to a repo; deployed with its deploy token. `public/staticwebapp.config.json` sets caching and MIME types. |
+| Static Web App, Free | `aktabya-site` | Serves `dist/`. 250 MB per app, 100 GB traffic a month per subscription, 2 custom domains, 3 preview environments (one per open pull request). Not linked to a repo; deployed with its deploy token. `public/staticwebapp.config.json` sets caching and MIME types. |
+| User-assigned managed identity | `aktabya-github` | What GitHub Actions logs in as. Federated credentials for `repo:<githubRepo>:ref:refs/heads/main` and `repo:<githubRepo>:pull_request` (OIDC, no secret), Contributor on `rg-aktabya`. Free. |
 | Storage account, Standard LRS, Hot | `aktabyaaudio` + hash (output `storageAccount`) | Container `audio`, anonymous read on blobs. CORS allows the site's default hostname, localhost 5173/4173, and `extraOrigins`. |
 
 Chosen as cheapest and fastest for a static site with heavy audio: about $0-1 a month, CDN for the site. App Service B1 was considered (about $13 a month, one region, no CDN) and rejected.
 
 Subscription: a $50 a month credit on Damir's work account, meant for practising cloud skills. That kind of credit is usually Visual Studio dev/test, which does not cover production. Check its terms before the public band site runs on it.
 
-## Pipeline (`azure-pipelines.yml`, Azure DevOps)
+## Workflow (`.github/workflows/site.yml`, GitHub Actions)
 
-Push to `main`: Node 22, `npm ci`, `npm test`, `npm run build` with `VITE_AUDIO_BASE=https://<storage>.blob.core.windows.net`, remove `dist/audio`, then in `AzureCLI@2`: `az storage blob sync public/audio` into `audio` (only new or changed files, `--delete-destination false`) and read the Static Web App deploy token into a secret variable, then `AzureStaticWebApp@0` uploads `dist` with `skip_app_build: true`.
+Moved from Azure DevOps on 2026-12-17: the code lives on GitHub, and Static Web Apps' own action gives every pull request a preview site.
 
-- Service connection `aktabya-azure`: Azure Resource Manager, workload identity federation, Contributor on `rg-aktabya`. No stored secrets: the deploy token and the storage key are read at run time.
-- Songs upload before the site deploys, so a song page never points at missing audio.
-- Removing a song from the repo does not delete its blob. Delete it in the portal if it must go.
+- **Push to `main`:** `npm ci`, `npm test`; `azure/login` with the identity; the storage account name and the Static Web App deploy token looked up with `az`; `npm run build` with `VITE_AUDIO_BASE=https://<storage>.blob.core.windows.net`, `dist/audio` removed; `az storage blob sync public/audio` into `audio` (only new or changed files, `--delete-destination false`); `Azure/static-web-apps-deploy` uploads `dist` (`skip_app_build`).
+- **Pull request** (opened, updated): the same without the audio upload, published as a preview environment; the action comments its address on the pull request. Closing the pull request removes it. Pull requests from forks are only tested: they get no Azure login.
+- Repository variables (not secrets, they are identifiers): `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, from the outputs of `infra/main.bicep`. Nothing secret is stored: the deploy token and the storage key are read at run time.
+- Songs upload before the site deploys, so a song page never points at missing audio. Removing a song from the repo does not delete its blob. Delete it in the portal if it must go.
+- **Preview sites play no audio** of their own: they use the live storage, whose CORS list only has the live site's address (see Audio URLs), and a pull request's new mp3s are not uploaded. Texts, worlds and the camera are all there.
 
 ## Audio URLs
 

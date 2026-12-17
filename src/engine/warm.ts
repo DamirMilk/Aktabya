@@ -64,6 +64,13 @@ export const uploadNext = upload;
 
 /** Materials being compiled and uploaded, and when they are done. */
 const waiting = new WeakMap<THREE.Material, Promise<void>>();
+/** How many materials are still being compiled and uploaded. */
+let pending = 0;
+
+/** What is still being compiled or uploaded, or '' when nothing is. `npm run snapshots` waits for ''. */
+export const warming = () =>
+  [pending && `${pending} materials compiling`, queue.length && `${queue.length} textures to upload`].filter(Boolean).join(', ');
+
 /** Objects already looked at, so each is hidden at most once. */
 const seen = new WeakSet<THREE.Object3D>();
 
@@ -107,9 +114,11 @@ export function warm(gl: THREE.WebGLRenderer, group: THREE.Object3D, index: numb
       if (hurry || !o.visible) return;
       const textures = texturesOf(material);
       queue.push(...textures);
+      pending++;
       ready = compile(gl, o, world.camera, world.scene)
         .then(() => uploadedAll(textures))
         .then(() => {
+          pending--;
           waiting.delete(material);
           emerge(material);
         });

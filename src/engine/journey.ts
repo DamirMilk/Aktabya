@@ -32,6 +32,8 @@ interface Published {
   leaving: number | null;
   /** The visitor paused: the song and the camera's glide hold. */
   paused: boolean;
+  /** At the very end of the last world, or its last song has finished: time to offer the way back. */
+  end: boolean;
 }
 
 const JUMP_SECONDS = 2.2;
@@ -46,6 +48,9 @@ export interface Playback {
 }
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+/** `?snapshot`: the page only exists to be photographed by `npm run snapshots`. */
+export const snapshotMode = new URLSearchParams(location.search).has('snapshot');
 
 class Journey {
   stops: Stop[] = [];
@@ -94,7 +99,18 @@ class Journey {
   private lastScroll: number | null = null;
   /** Scroll events before this time come from goTo, not from the visitor. */
   private quietUntil = 0;
-  private published: Published = { active: 0, album: true, song: null, settled: true, entered: false, leaving: null, paused: false };
+  /** The last song of the last world played to its end. */
+  private finished = false;
+  private published: Published = {
+    active: 0,
+    album: true,
+    song: null,
+    settled: true,
+    entered: false,
+    leaving: null,
+    paused: false,
+    end: false,
+  };
   private listeners = new Set<() => void>();
 
   get reducedMotion() {
@@ -111,6 +127,25 @@ class Journey {
     });
     this.moods = stops.map((stop, i) => moodKeys(stop, this.layouts[i], i === 0, i === stops.length - 1));
     this.bounds = boundaries(this.layouts.map((l) => l.length));
+  }
+
+  /**
+   * Start over with other releases (one release on its own, or all of them). Only sets fields, so it
+   * can run while React renders the new list; `begin` then publishes and scrolls, once the page is as
+   * tall as the new list.
+   */
+  reset(stops: Stop[]) {
+    this.init(stops);
+    this.jump = null;
+    this.route = { from: 0, to: 0, mix: 0, active: 0 };
+    this.centre = this.heading = 0.5;
+    Object.assign(this, { glide: 0, glideWorld: 0, led: null, hold: null, baseline: null, finished: false, lastScroll: null });
+  }
+
+  /** After `reset`, once the page has its new height: at the first release's title. */
+  begin() {
+    this.publish({ active: 0, album: true, song: null, settled: true, leaving: null, paused: false, end: false });
+    this.goTo(0, null, true);
   }
 
   get total() {
@@ -153,7 +188,8 @@ class Journey {
     const active = this.route.active;
     const settled = this.route.from === this.route.to && !this.jump;
     const focus = settled ? focusOf(this.layouts[active], this.centre - this.bounds[active]) : { album: false, song: null };
-    this.publish({ active, settled, ...focus, leaving: this.jump ? this.jump.from : null });
+    const end = this.finished || (!this.jump && this.heading > this.total - 0.75);
+    this.publish({ active, settled, ...focus, leaving: this.jump ? this.jump.from : null, end });
     this.updateGlide(dt, settled, focus.song);
     this.updateRide(dt);
   }
@@ -315,6 +351,7 @@ class Journey {
       return song !== 0;
     } else {
       this.hold = hold;
+      this.finished = index === this.stops.length - 1;
     }
     return true;
   }
@@ -328,6 +365,7 @@ class Journey {
   scrolled() {
     if (performance.now() < this.quietUntil) return;
     this.hold = null;
+    this.finished = false;
     this.baseline = null;
     this.led = null;
     this.handAt = performance.now();
@@ -364,6 +402,7 @@ class Journey {
    */
   goTo(index: number, song: number | null = null, instant = false, transition = false) {
     const from = this.route.active;
+    this.finished = false;
     // Where the camera really is, glide included, so leaving does not start with a jolt.
     const at = this.cameraAt(from);
     const centre = this.centreOf(index, song);
@@ -378,7 +417,12 @@ class Journey {
     scrollTo({ top: ((centre - 0.5) / (this.total - 1)) * max, behavior: 'instant' });
     if (index === from && !instant && !transition) return;
     this.centre = centre;
-    if (instant) return;
+    if (instant) {
+      // Known now, not on the next frame: the Stage builds this world rather than the one before.
+      this.route = locate(this.bounds, centre);
+      this.publish({ active: this.route.active, leaving: null });
+      return;
+    }
     this.jump = { from, to: index, at, t: 0 };
     this.glide = 0;
     this.led = null;
@@ -388,6 +432,12 @@ class Journey {
 
   enter() {
     this.publish({ entered: true });
+  }
+
+  /** Back behind the start page: the world blurs and songs fall silent. */
+  leave() {
+    this.paused = false;
+    this.publish({ entered: false });
   }
 
   get paused() {

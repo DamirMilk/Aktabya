@@ -33,4 +33,6 @@ Read `ai/knowledge/content-model.md` and the "Things every change must keep" par
 
 7. **Check.** `npm test`, `npm run build`, then look at the album title, every song stop, the glides between them, and the transitions from and to the neighbouring worlds. Also once with reduced motion on. For a big world, scroll through it in the production build (`npm run build`, `npm run preview`) and watch for stalls where new things appear.
 
+   **Cover.** `npm run snapshots -- <slug>` takes the start page's picture of the world from its album title view (`snapshot.jpg`, under a minute). Look at it. Once the band has artwork, a square `cover.jpg` in the folder takes its place. Take the snapshot again whenever the world's look changes.
+
 8. **Write back** anything learned about scenes or performance to `ai/knowledge/engine.md` or `ai/memory/gotchas.md`.

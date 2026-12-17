@@ -1,14 +1,17 @@
-import { Component, useEffect, useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { Component, useEffect, useLayoutEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Color } from 'three';
 import { installAtmosphere } from './engine/atmosphere';
-import { journey, useJourney } from './engine/journey';
+import { journey, snapshotMode, useJourney } from './engine/journey';
 import { sound } from './engine/sound';
 import { Stage } from './engine/Stage';
+import { warming } from './engine/warm';
+import { isBuilding } from './kit/buildQueue';
 import type { Band, Stop } from './engine/types';
-import { Gate } from './ui/Gate';
+import { End } from './ui/End';
 import { Header } from './ui/Header';
 import { AlbumText, SongText } from './ui/ReleaseText';
+import { Start } from './ui/Start';
 import { Timeline } from './ui/Timeline';
 
 installAtmosphere();
@@ -49,16 +52,38 @@ class StageBoundary extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
-/** The whole site: scroll through every release, each with its own world. */
-export function Journey({ band, stops }: { band: Band; stops: Stop[] }) {
-  useState(() => {
-    journey.init(stops);
+/** `?snapshot`: only the world, for `npm run snapshots`. */
+const snapshot = snapshotMode;
+
+/** The world a link like /#foggy-valley/first-light names, if any. */
+const linkedWorld = (stops: Stop[]) => {
+  const [world, track] = decodeURIComponent(location.hash.slice(1)).split('/');
+  const index = stops.findIndex((s) => s.slug === world);
+  return index < 0 ? null : { index, song: stops[index].songs.findIndex((s) => s.slug === track) };
+};
+
+/**
+ * The whole site. It opens on the start page (covers, and Everything); behind it Everything is
+ * already loaded and blurred. A cover shows that release on its own, Everything all of them in a row.
+ * A link to an album or song skips the start page and goes straight there, in Everything.
+ */
+export function Journey({ band, stops: all }: { band: Band; stops: Stop[] }) {
+  /** The release shown on its own, or null for everything. */
+  // A snapshot needs its own world only: no neighbours loading alongside.
+  const [only, setOnly] = useState<string | null>(() => (snapshot ? (all[linkedWorld(all)?.index ?? -1]?.slug ?? null) : null));
+  const stops = useMemo(() => (only ? all.filter((s) => s.slug === only) : all), [all, only]);
+  // Before rendering: the sections below take their height from the journey's layouts.
+  if (journey.stops !== stops) {
+    journey.reset(stops);
     sound.init(stops);
-  });
-  const { active, settled, entered, album, song, paused } = useJourney();
+  }
+  const { active, settled, entered, album, song, paused, end } = useJourney();
   const [soundOn, setSoundOn] = useState(false);
+  /** What the start page's sound switch says: entering turns sound on or off to match. */
+  const [wantSound, setWantSound] = useState(true);
   const [repeat, setRepeat] = useState(false);
-  const stop = stops[active];
+  // For a render the published `active` can still belong to the list before.
+  const stop = stops[active] ?? stops[0];
 
   const switchSound = (on: boolean) => {
     sound.setEnabled(on);
@@ -140,15 +165,14 @@ export function Journey({ band, stops }: { band: Band; stops: Stop[] }) {
     };
   }, []);
 
-  // A link such as /#foggy-valley opens on that world, /#foggy-valley/first-light on that song in it.
+  // A new list (one release, or all): start at its beginning, or where a link such as /#foggy-valley
+  // (that world) or /#foggy-valley/first-light (that song in it) points.
   useLayoutEffect(() => {
     history.scrollRestoration = 'manual';
+    journey.begin();
     const follow = (instant: boolean) => {
-      const [world, track] = decodeURIComponent(location.hash.slice(1)).split('/');
-      const index = stops.findIndex((s) => s.slug === world);
-      if (index < 0) return;
-      const at = stops[index].songs.findIndex((s) => s.slug === track);
-      journey.goTo(index, at >= 0 ? at : null, instant);
+      const linked = linkedWorld(stops);
+      if (linked) journey.goTo(linked.index, linked.song >= 0 ? linked.song : null, instant);
     };
     follow(true);
     const onHash = () => follow(false);
@@ -156,14 +180,57 @@ export function Journey({ band, stops }: { band: Band; stops: Stop[] }) {
     return () => removeEventListener('hashchange', onHash);
   }, [stops]);
 
+  // A link into the site, and a snapshot, skip the start page. Sound stays off: nobody clicked yet.
+  useLayoutEffect(() => {
+    if (snapshot) {
+      document.documentElement.classList.add('snapshot');
+      // For npm run snapshots: what the world is still building, compiling or uploading, '' when done.
+      Object.assign(window, { aktabyaBusy: () => [warming(), isBuilding() && 'landscape building'].filter(Boolean).join(', ') });
+    }
+    if (snapshot || linkedWorld(all)) journey.enter();
+    // Nothing to fade in from: no blur from the start page in a snapshot.
+    if (snapshot) journey.defocus = 0;
+  }, [all]);
+
+  /** From the start page into one release, or everything. The click lets sound start. */
+  const choose = (slug: string | null, push = true) => {
+    if (push) history.pushState({ view: slug ?? 'all' }, '', slug ? `#${slug}` : location.pathname + location.search);
+    switchSound(wantSound);
+    if (slug === only) journey.begin();
+    setOnly(slug);
+    journey.enter();
+  };
+
+  /** Back to the start page, with everything loading behind it again. */
+  const showStart = () => {
+    journey.leave();
+    if (only === null) journey.begin();
+    setOnly(null);
+    history.replaceState(null, '', location.pathname + location.search);
+    document.title = band.name;
+  };
+
+  // The browser's back button leads from a release back to the start page, forward into it again.
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => {
+      const view = (e.state as { view?: string } | null)?.view;
+      if (!view) showStart();
+      else choose(view === 'all' ? null : view, false);
+    };
+    addEventListener('popstate', onPop);
+    return () => removeEventListener('popstate', onPop);
+  });
+  const goHome = () => ((history.state as { view?: string } | null)?.view ? history.back() : showStart());
+
   // Keep the address bar on the album or song in view, so copying it shares the right one.
   useEffect(() => {
     if (!entered || !settled || (!album && song === null)) return;
     const current = song === null ? null : stop.songs[song];
-    const hash = current ? `#${stop.slug}/${current.slug}` : active === 0 ? '' : `#${stop.slug}`;
-    history.replaceState(null, '', hash || location.pathname + location.search);
+    // The first album of everything is the bare address, which opens the start page.
+    const hash = current ? `#${stop.slug}/${current.slug}` : active === 0 && !only ? '' : `#${stop.slug}`;
+    history.replaceState(history.state, '', hash || location.pathname + location.search);
     document.title = `${current ? `${current.title} | ` : ''}${stop.title} | ${band.name}`;
-  }, [entered, settled, album, song, active, stop, band]);
+  }, [entered, settled, album, song, active, stop, band, only]);
 
   // Scrolling by hand takes the lead back from a song that is moving the camera.
   useEffect(() => {
@@ -214,7 +281,7 @@ export function Journey({ band, stops }: { band: Band; stops: Stop[] }) {
         )}
       </div>
 
-      <Header band={band} visible={entered} soundOn={soundOn} onSound={switchSound} repeat={repeat} onRepeat={switchRepeat} playing={playing} onPlay={playOrPause} />
+      <Header band={band} visible={entered} onHome={goHome} soundOn={soundOn} onSound={switchSound} repeat={repeat} onRepeat={switchRepeat} playing={playing} onPlay={playOrPause} />
 
       <main>
         {stops.map((s, i) => {
@@ -233,7 +300,8 @@ export function Journey({ band, stops }: { band: Band; stops: Stop[] }) {
       </main>
 
       <Timeline stops={stops} active={active} song={song} visible={entered} />
-      {!entered && <Gate band={band} onEnter={switchSound} />}
+      <End visible={entered && settled && end} single={only !== null} onHome={goHome} onEverything={() => choose(null)} />
+      {!entered && !snapshot && <Start band={band} stops={all} soundOn={wantSound} onSound={setWantSound} onChoose={choose} />}
     </div>
   );
 }

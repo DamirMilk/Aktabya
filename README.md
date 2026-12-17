@@ -47,8 +47,23 @@ Type is `single`, `ep` or `lp`. This makes a folder in `src/releases/`, and the 
 | `release.ts` | Title, date, links, text colour, sky, fog, sun, the way in and out, ambience |
 | `Scene.tsx` | What stands in the world |
 | `songs/*.ts` | One file per song: title, date, links, audio, where the camera stops, its own light |
+| `cover.jpg` | The cover on the start page, square. Leave it out and `snapshot.jpg` is used |
+| `snapshot.jpg` | A still of the world, made by `npm run snapshots` |
 
 The folder name is the link: `yoursite.com/#foggy-valley`. An underscore in front (`_foggy-valley`) keeps it off the site while you work on it.
+
+### The start page
+
+The site opens on every release as a cover, newest first, and an Everything button that travels through all of them in a row. A cover shows that release on its own, ending with a way back to the covers or on to Everything. A link to an album or song skips the start page and goes straight there, in Everything.
+
+A release's cover is its `cover.jpg` (or `.png`, `.webp`), square. Until it has one, the start page uses `snapshot.jpg`, a still of the world from its album title view:
+
+```
+npm run snapshots                  # every release
+npm run snapshots -- foggy-valley  # one
+```
+
+It builds the site and photographs each world in Chrome, waiting until the world is fully built: up to half a minute per world. Run it again when a world's look changes. With neither picture, the cover is the title on the world's sky.
 
 Band name, intro text, social links and the order (newest or oldest first) are in `src/site.config.ts`.
 
@@ -113,7 +128,7 @@ Models keep their own textures, and the fog and light of the world pull them int
 
 - `engine/route.ts` turns scroll position into "which world, how far, how much of the next one".
 - `engine/layout.ts` places the album title and the songs on the scroll inside one world, and builds the camera path through them.
-- `engine/Stage.tsx` draws the one or two visible worlds to textures and blends them. Only the current world and its neighbours are loaded, so the number of albums does not slow the site down.
+- `engine/Stage.tsx` draws the one or two visible worlds to textures and blends them. Only the current world and its neighbours are loaded, so the number of albums does not slow the site down. Behind the start page, the first worlds of Everything are already loading, and pointing at a cover starts fetching that release's models.
 - `engine/atmosphere.ts` gives fog the colour of the sky behind it, for every material.
 - Big worlds build their parts as the camera comes near and free them after it has gone, and get new shaders and textures ready before they are seen, so nothing stalls on the way.
 - Resolution drops by itself on slow machines. Without WebGL the texts and links still work, and visitors who ask for reduced motion get plain fades.

@@ -11,7 +11,8 @@
     "new-album": "node scripts/new-album.mjs",
     "add-song": "node scripts/add-song.mjs",
     "sync-ai": "node scripts/sync-ai.mjs",
-    "optimize-model": "node scripts/optimize-model.mjs"
+    "optimize-model": "node scripts/optimize-model.mjs",
+    "snapshots": "node scripts/snapshots.mjs"
   },
   "dependencies": {
     "@fontsource-variable/anybody": "^5.3.1",

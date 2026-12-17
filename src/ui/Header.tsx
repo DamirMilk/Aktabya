@@ -1,9 +1,10 @@
-import { journey } from '../engine/journey';
 import type { Band } from '../engine/types';
 
 interface Props {
   band: Band;
   visible: boolean;
+  /** Back to the start page. */
+  onHome: () => void;
   soundOn: boolean;
   onSound: (on: boolean) => void;
   repeat: boolean;
@@ -13,10 +14,10 @@ interface Props {
   onPlay: () => void;
 }
 
-export function Header({ band, visible, soundOn, onSound, repeat, onRepeat, playing, onPlay }: Props) {
+export function Header({ band, visible, onHome, soundOn, onSound, repeat, onRepeat, playing, onPlay }: Props) {
   return (
     <header className="header" data-visible={visible} inert={!visible}>
-      <button className="band" onClick={() => journey.goTo(0)}>
+      <button className="band" onClick={onHome} title="All releases">
         {band.name}
       </button>
       <nav aria-label="Band">

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type * as THREE from 'three';
-import { journey } from '../engine/journey';
+import { journey, snapshotMode } from '../engine/journey';
 
 /**
  * Big landscapes take a few hundred milliseconds to compute. Doing that in one go freezes the
@@ -21,7 +21,8 @@ export const isBuilding = () => jobs.length > 0;
 function work() {
   // Hurry when somebody is waiting for it: at the entry screen and during a jump.
   const { entered, leaving } = journey.snapshot();
-  const deadline = performance.now() + (entered && leaving === null ? 5 : 14);
+  // A snapshot has nobody to keep smooth, and software WebGL draws only a few frames a second.
+  const deadline = performance.now() + (snapshotMode ? 250 : entered && leaving === null ? 5 : 14);
   while (jobs.length > 0 && performance.now() < deadline) {
     const job = jobs[0];
     const step = job.build.next();

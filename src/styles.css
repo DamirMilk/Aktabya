@@ -445,7 +445,7 @@ main {
 
 /* Entry screen */
 
-/* Start page: every release as a cover, and Everything. The first world waits blurred behind it. */
+/* Start page: every release as a cover, and Play all. The first world waits blurred behind it. */
 html:has(.start) {
   overflow: hidden;
 }
@@ -515,24 +515,63 @@ html:has(.start) {
   text-align: left;
 }
 
+/* The picture, with the band's name on top and the title below. Padding in % of the cover's width;
+   the text in cqi, of what is inside the padding, so both scale with the cover. */
 .cover-art {
+  position: relative;
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
+  justify-content: space-between;
   width: 100%;
   aspect-ratio: 1;
-  object-fit: cover;
-  padding: 0.75rem;
+  overflow: hidden;
+  padding: 7% 7% 6%;
+  container-type: inline-size;
   background: linear-gradient(var(--zenith), var(--horizon));
   box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.18);
+  color: var(--cover-ink);
   font-family: 'Anybody Variable', system-ui, sans-serif;
-  font-size: 1.375rem;
-  font-weight: 800;
-  line-height: 1.05;
   transition: transform 300ms var(--ease);
 }
 
-img.cover-art {
-  padding: 0;
+.cover-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* A soft band of the world's sky at the top and bottom, so the words read on any picture. */
+.cover-art[data-artwork='false']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    color-mix(in srgb, var(--cover-scrim) 55%, transparent),
+    transparent 30%,
+    transparent 55%,
+    color-mix(in srgb, var(--cover-scrim) 75%, transparent)
+  );
+}
+
+.cover-band,
+.cover-name {
+  position: relative;
+  z-index: 1;
+}
+
+.cover-band {
+  font-size: 7.5cqi;
+  font-stretch: 115%;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.cover-name {
+  font-size: 14cqi;
+  line-height: 0.95;
+  text-wrap: balance;
 }
 
 .cover:hover .cover-art,
@@ -540,15 +579,10 @@ img.cover-art {
   transform: translateY(-0.25rem);
 }
 
-.cover-title {
-  margin-top: 0.75rem;
-  font-weight: 600;
-  line-height: 1.3;
-}
-
 .cover-facts {
+  margin-top: 0.625rem;
   font-size: 0.875rem;
-  opacity: 0.75;
+  opacity: 0.8;
 }
 
 /* At the end of the way: back to the covers. */

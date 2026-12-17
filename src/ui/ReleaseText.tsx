@@ -13,7 +13,7 @@ const formatDate = (iso: string) =>
 export const when = (date: string) => `${isOut(date) ? 'Released' : 'Out'} ${formatDate(date)}`;
 
 /** A soft patch behind the text in the place's own sky: the dark end under light ink, the bright end under dark ink. */
-function scrimOf(ink: string, sky: { zenith: string; horizon: string }): string {
+export function scrimOf(ink: string, sky: { zenith: string; horizon: string }): string {
   const luminance = (hex: string) => {
     const c = new Color(hex);
     return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;

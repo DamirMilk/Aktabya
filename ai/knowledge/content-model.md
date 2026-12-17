@@ -15,8 +15,8 @@ public/audio/foggy-valley/01-first-light.mp3
 - Discovery is by glob in `src/engine/releases.ts`. There is no list to update.
 - A leading underscore hides a folder (`_foggy-valley/`) or a song file (`songs/_04-draft.ts`). `add-song` still counts hidden files when it picks the next number.
 - Song files must match `NN-slug.ts`, or the site throws at startup with the file name.
-- Albums are ordered by `date` (`band.order` in `src/site.config.ts`), songs by track number. The start page's covers and Everything follow the same order.
-- Covers are found by glob in `src/ui/covers.ts`: `cover.*` before `snapshot.*`. Neither: the title on the world's sky.
+- Albums are ordered by `date` (`band.order` in `src/site.config.ts`), songs by track number. The start page's covers and Play all follow the same order.
+- Covers are found by glob in `src/ui/covers.ts`: `cover.*` before `snapshot.*`. Neither: the world's sky. A snapshot or the sky gets the band's name and the title over it (`Cover` in `src/ui/Start.tsx`: the release's `lettering` and `ink`, on a band of `scrimOf` its sky); a `cover.*` is shown untouched.
 
 ## Album (`Release` in `src/engine/types.ts`)
 

@@ -17,7 +17,7 @@ interface Props {
 export function Header({ band, visible, onHome, soundOn, onSound, repeat, onRepeat, playing, onPlay }: Props) {
   return (
     <header className="header" data-visible={visible} inert={!visible}>
-      <button className="band" onClick={onHome} title="All releases">
+      <button className="band" onClick={onHome} title="Releases">
         {band.name}
       </button>
       <nav aria-label="Band">

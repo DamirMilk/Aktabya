@@ -31,7 +31,7 @@ const near = (at: number) => {
 };
 
 test('every song of Foggy Valley has its own place on the route', () => {
-  assert.equal(songs.length, 12);
+  assert.equal(songs.length, 13);
   songs.forEach((s, i) => assert.ok(s.view, `${files[i]} has no view`));
 });
 

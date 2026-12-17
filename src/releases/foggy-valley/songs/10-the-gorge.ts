@@ -9,8 +9,8 @@ export default defineSong({
   links: [{ label: 'Spotify' }, { label: 'YouTube' }],
   // Placeholder length, so the camera moves on without an mp3. A real mp3 brings its own.
   length: '0:40',
-  // Put the mp3 in public/audio/foggy-valley/09-the-gorge.mp3 and remove the //.
-  // audio: '/audio/foggy-valley/09-the-gorge.mp3',
+  // Put the mp3 in public/audio/foggy-valley/10-the-gorge.mp3 and remove the //.
+  // audio: '/audio/foggy-valley/10-the-gorge.mp3',
   // In front of the pool, looking up the waterfall.
   // Up out of the roofless chapel first, then down to the pool.
   via: [

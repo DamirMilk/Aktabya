@@ -34,8 +34,8 @@ interface Channel {
 /** Time constant of all fades, in seconds. */
 const FADE = 0.35;
 
-/** How far the ambience drops under a song: 0 not at all, 1 silent. */
-const DUCK = 0.75;
+/** A song this loud or more counts as heard, and the ambience is silent under it. */
+const HEARD = 0.02;
 
 /** How long a song lasts when there is neither an mp3 to measure nor a `length`: a typical song. */
 const DEFAULT_SECONDS = 210;
@@ -124,18 +124,24 @@ class Sound {
   }
 
   private updateChannels(levels: Levels) {
+    // Songs first: is any song's audio playing and heard, in any world?
+    let heard = false;
     this.stops.forEach((stop, i) => {
       const weight = levels.weight(i);
-      let loudest = 0;
       stop.songs.forEach((song, j) => {
         if (!song.audio || !isOut(song.date)) return;
-        const level = weight === 0 ? 0 : levels.songLevel(i, j);
-        loudest = Math.max(loudest, level);
-        this.set(`${stop.slug}/${song.slug}`, weight * level, () => this.openSong(stop, song, i, j, levels));
+        const key = `${stop.slug}/${song.slug}`;
+        const level = weight === 0 ? 0 : weight * levels.songLevel(i, j);
+        this.set(key, level, () => this.openSong(stop, song, i, j, levels));
+        const audio = this.channels.get(key)?.audio;
+        if (audio && !audio.paused && !audio.ended && level >= HEARD) heard = true;
       });
-      // The ambience steps back while a song plays.
+    });
+    // No ambience at all while a song's audio is playing: only the song is heard. It comes back
+    // where none plays (the album title, the way in and out, songs without an mp3, after the end).
+    this.stops.forEach((stop, i) => {
       const ambience = stop.sound?.ambience;
-      if (ambience) this.set(stop.slug, weight * (1 - DUCK * loudest), () => this.openAmbience(ambience));
+      if (ambience) this.set(stop.slug, heard ? 0 : levels.weight(i), () => this.openAmbience(ambience));
     });
   }
 

@@ -53,7 +53,7 @@ export const HUT = standing('/models/shepherds-hut.glb', BOTTOM.hut, 56, 3.2, -9
 
 export const CABIN = standing('/models/cabin.glb', BOTTOM.cabin, 480, 116, -1234, -0.785, [3.6, 3.6, 3.6]);
 
-// The window in its +x end wall looks out over the drop; the camera of stop 8 stands inside, behind it.
+// The window in its +x end wall looks out over the drop; the camera of stop 9 stands inside, behind it.
 export const CHAPEL = standing('/models/chapel-ruin.glb', BOTTOM.chapel, 712.3, 155.2, -1259.5, -1.066, [12, 12, 12]);
 
 /** A point given in a model's own units, in the world. */

@@ -16,7 +16,7 @@ const BENT = ([[1300, -1822], [1318, -1862], [1388, -1870], [1418, -1912], [1462
   rotation: [0.32, 2.2 + i * 0.4, -0.18] as [number, number, number],
 }));
 
-/** Stop 11: the ridge of cairns, fog pouring over it like a slow river. */
+/** Stop 12: the ridge of cairns, fog pouring over it like a slow river. */
 export default function Ridge() {
   return (
     <>

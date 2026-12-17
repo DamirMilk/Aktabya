@@ -9,7 +9,7 @@ const near = (x: number, z: number) => toCamera(x, z) < 14;
 
 const AREA = { x: [150, 340], z: [-1150, -1020] };
 
-/** Stop 6: into the woods. Tall spruce close around the camera, ferns, fallen trunks, light through the gaps. */
+/** Stop 7: into the woods. Tall spruce close around the camera, ferns, fallen trunks, light through the gaps. */
 export default function Woods() {
   const trees = useSpots(1400, 61, (rand) => {
     const x = AREA.x[0] + rand() * (AREA.x[1] - AREA.x[0]);

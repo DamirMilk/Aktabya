@@ -3,7 +3,7 @@ import { Birds, Model, Rocks, random, type Spot } from '../../../kit';
 import { CHAPEL, toWorld } from '../places';
 import { model, on } from './common';
 
-/** Stop 8: the roofless chapel on the ledge. Abandoned: no light, only crows. */
+/** Stop 9: the roofless chapel on the ledge. Abandoned: no light, only crows. */
 export default function Chapel() {
   // A few old grave slabs beside it, leaning.
   const stones = useMemo(() => {

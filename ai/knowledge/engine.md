@@ -39,7 +39,7 @@ A world can be kilometres long (Foggy Valley: 2.9 km, 13 stops). It cannot all b
 - `Journey.tsx` renders one `<section>` per world, as tall as its layout. Inside, one sticky `.cards` screen holds the album text and every song text on top of each other; only the one in focus has `data-visible="true"`.
 - The address bar follows the focus: `#album` or `#album/song` (bare path for the first album), and so does `document.title`.
 - Text colour is the world's `ink`, or the song's own `ink` while it is in focus (`Journey.tsx` sets `--ink`, and `--on-ink` for text on a button filled with it). The soft patch behind a text (`--scrim`) takes the song's own sky.
-- `Timeline.tsx`: one labelled mark per world, one tick per song. The playhead shows `journey.playhead`, which is the scroll plus the song glide, so it moves on with the camera while a song plays, not only when the visitor scrolls.
+- `Timeline.tsx`: one labelled mark per world, one tick per song. The playhead shows `journey.playhead`: while a song plays (or its clock runs), it goes from that song's tick to the next in step with the song's time (after the last song, to its glide end); otherwise it follows the camera (scroll plus glide). Not the camera's place during a song: a stop is a whole screen of path but only metres long, and a `steady` glide crosses it in seconds, which put the playhead halfway through Hungry Soil after a few seconds.
 
 ## Sound (`sound.ts`)
 

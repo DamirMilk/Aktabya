@@ -258,10 +258,24 @@ class Journey {
   }
 
   /**
-   * Where the visitor is along the whole site, in screens like `centre`, but following the camera:
-   * while a song moves the camera on, this moves on with it. The timeline's playhead shows this.
+   * Where the visitor is along the whole site, in screens like `centre`. The timeline's playhead
+   * shows this. While a song plays (or its clock runs, without sound or an mp3), it goes from that
+   * song's tick to the next one in step with the song's time: a third of the song is a third of the
+   * way. Not the camera's place: a stop is a whole screen of path but only a few metres, and a
+   * steady glide crosses it in seconds, so following the camera put the playhead halfway at once.
+   * Otherwise it follows the camera.
    */
   get playhead() {
+    const p = this.playing;
+    const f = this.focus();
+    if (p && f && f.index === p.index && f.song === p.song && Number.isFinite(p.duration) && p.duration > 0) {
+      const layout = this.layouts[p.index];
+      const from = this.centreOf(p.index, p.song);
+      const to =
+        p.song + 1 < layout.songs.length ? this.centreOf(p.index, p.song + 1) : this.bounds[p.index] + glideEnd(layout, p.song);
+      const t = Math.min(Math.max(p.current / p.duration, 0), 1);
+      return Math.min(Math.max(this.centre, from + (to - from) * t), this.total - 0.5);
+    }
     const index = this.glideWorld;
     if (!this.glide || !this.layouts[index]) return this.centre;
     // `glide` is in the world's 0-1 progress; its progress spans the world plus half a screen on

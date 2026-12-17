@@ -69,7 +69,7 @@ function Lighthouse() {
   );
 }
 
-export default function SunnySeaside() {
+export default function SaltCedar() {
   const shrubs = useSpots(1500, 21, (rand) => {
     const z = 150 - rand() * 480;
     const x = coast(z) - 20 - rand() * 170;

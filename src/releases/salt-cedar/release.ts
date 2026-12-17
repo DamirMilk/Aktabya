@@ -1,11 +1,10 @@
 import { defineRelease } from '../../engine/types';
 
-// Placeholder. Replace the texts, keep or change the world. Songs are in songs/.
+// The single Salt Cedar: one song, at the sea. Its song is in songs/.
 export default defineRelease({
-  title: 'Sunny Seaside',
+  title: 'Salt Cedar',
   type: 'single',
   date: '2026-08-14',
-  tagline: 'Salt, glare, and a boat that never comes closer.',
   links: [{ label: 'Spotify' }, { label: 'Bandcamp' }, { label: 'YouTube' }],
 
   ink: '#fffaf0',

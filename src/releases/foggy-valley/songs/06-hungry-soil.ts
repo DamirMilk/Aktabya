@@ -8,13 +8,13 @@ export default defineSong({
   // The mp3's length: the timeline is drawn to it (npm test checks it against the mp3).
   length: '2:41',
   audio: '/audio/foggy-valley/06-hungry-soil.mp3',
-  // Over the meadow's last wall, looking down across the ploughed field (zones/Field.tsx).
-  view: { position: [26, 13, -950], target: [70, 9, -984], fov: 55 },
-  // Between the meadow's flat noon and the grey of the woods: drier, a little warmer, less fog.
+  // Over the graveyard wall, looking down across the graves at the one still open (zones/Graveyard.tsx).
+  view: { position: [43, 11, -955], target: [61, 8.2, -967], fov: 55 },
+  // Colder and greyer than the meadow and the woods around it: the sun weaker, the fog closer.
   atmosphere: {
-    sky: { zenith: '#77868a', horizon: '#c8cbc6', falloff: 2 },
-    sun: { direction: [0.3, 0.85, -0.45], color: '#f6ecdc', intensity: 1.15, glow: 0.35 },
-    fog: { density: 0.007, height: 30, drift: 0.4 },
-    ambient: 1.05,
+    sky: { zenith: '#6c7a7f', horizon: '#bcc1bf', falloff: 2 },
+    sun: { direction: [0.25, 0.8, -0.5], color: '#e9ebe6', intensity: 0.9, glow: 0.25 },
+    fog: { density: 0.0095, height: 28, drift: 0.7 },
+    ambient: 0.95,
   },
 });

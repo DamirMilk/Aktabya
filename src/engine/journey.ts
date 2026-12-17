@@ -4,6 +4,7 @@ import { checkShots, eased, sampleCamera, steady } from './cameraPath';
 import { atOf, focusOf, glideEnd, layoutOf, shotsOf, songLevel, type Layout } from './layout';
 import { moodAt, moodKeys, type Mood, type MoodKey } from './mood';
 import { boundaries, locate, progressOf, stepFrom, type Mark, type RouteState } from './route';
+import { barAt, knotsOf, type Knot } from './timeline';
 import type { Shot, Stop, Vec3 } from './types';
 
 /**
@@ -127,6 +128,20 @@ class Journey {
     });
     this.moods = stops.map((stop, i) => moodKeys(stop, this.layouts[i], i === 0, i === stops.length - 1));
     this.bounds = boundaries(this.layouts.map((l) => l.length));
+    this.knots = knotsOf(
+      stops,
+      (i, j = null) => this.centreOf(i, j),
+      (i) => this.bounds[i] + glideEnd(this.layouts[i], this.layouts[i].songs.length - 1),
+      this.total - 0.5,
+    );
+  }
+
+  /** The timeline's scale: songs as wide as they are long (see timeline.ts). */
+  private knots: Knot[] = [];
+
+  /** Where a place on the scroll (in screens, like `centre` or `playhead`) is on the timeline, 0 to 1. */
+  bar(x: number): number {
+    return barAt(this.knots, x);
   }
 
   /**

@@ -5,7 +5,7 @@ export default defineSong({
   date: '2026-12-17',
   // Add href: 'https://...' when the link exists. Until then the button is dimmed.
   links: [{ label: 'Spotify' }, { label: 'YouTube' }],
-  // Only used while the mp3 cannot tell; it brings its own length.
+  // The mp3's length: the timeline is drawn to it (npm test checks it against the mp3).
   length: '2:41',
   audio: '/audio/foggy-valley/06-hungry-soil.mp3',
   // Over the meadow's last wall, looking down across the ploughed field (zones/Field.tsx).

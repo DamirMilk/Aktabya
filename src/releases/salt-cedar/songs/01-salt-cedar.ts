@@ -5,7 +5,7 @@ export default defineSong({
   date: '2026-08-14',
   // Add href: 'https://...' when the link exists. Until then the button is dimmed.
   links: [{ label: 'Spotify' }, { label: 'YouTube' }],
-  // Only used while the mp3 cannot tell; it brings its own length.
+  // The mp3's length: the timeline is drawn to it (npm test checks it against the mp3).
   length: '3:02',
   audio: '/audio/salt-cedar/01-salt-cedar.mp3',
   via: [

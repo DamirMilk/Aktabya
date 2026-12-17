@@ -28,7 +28,7 @@ Texts (`title`, `type` single|ep|lp, `date`, `tagline`, `links`), looks (`ink`, 
 
 ## Song (`Song`)
 
-`title`, `date`, `tagline`, `links`, `audio` (path under `public/`), `length` (`'3:42'`; only used while the mp3 cannot tell, default 3:30), `view` (where the camera stops), `via` (views passed on the way from the stop before), `atmosphere`, `ink`.
+`title`, `date`, `tagline`, `links`, `audio` (path under `public/`), `length` (`'3:42'`, default 3:30: the song's width on the timeline, and the camera's clock while the mp3 cannot tell; with an mp3 it must match it, `npm test` checks), `view` (where the camera stops), `via` (views passed on the way from the stop before), `atmosphere`, `ink`.
 
 - `atmosphere` changes the album's light and air at this song, only what it names (`{ fog: { base: 145 }, sun: { color: '#efc4a0' } }`). It blends with the stops around it as the camera moves, so neighbouring songs should not differ wildly. Use it to keep the fog with a camera that climbs, and to move the light along an album (Foggy Valley goes from morning to dusk to cold blue to a low sun above the clouds).
 - `ink` is the text colour at this song, where the album's would not read against the place: light ink for a dark song. Check the contrast behind the title (at least 4.5 to 1); in Foggy Valley the woods, the chapel and the gorge need it.

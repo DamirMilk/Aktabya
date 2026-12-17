@@ -30,6 +30,8 @@ interface Channel {
   level: number;
   stop: () => void;
   audio?: HTMLAudioElement;
+  /** While silent: the timer that closes it, unless it is needed again first. */
+  closing?: number;
 }
 
 /** Time constant of all fades, in seconds. */
@@ -125,6 +127,9 @@ class Sound {
   }
 
   private updateChannels(levels: Levels) {
+    // Every channel this frame is about; any other one belongs to a release no longer on the page
+    // (one release on its own, or back to all) and is faded out, or it would play on for good.
+    const live = new Set<string>();
     // Songs first: is any song's audio playing and heard, in any world?
     let heard = false;
     this.stops.forEach((stop, i) => {
@@ -132,6 +137,7 @@ class Sound {
       stop.songs.forEach((song, j) => {
         if (!song.audio || !isOut(song.date)) return;
         const key = `${stop.slug}/${song.slug}`;
+        live.add(key);
         const level = weight === 0 ? 0 : weight * levels.songLevel(i, j);
         this.set(key, level, () => this.openSong(stop, song, i, j, levels));
         const audio = this.channels.get(key)?.audio;
@@ -145,8 +151,10 @@ class Sound {
     this.stops.forEach((stop, i) => {
       const ambience = stop.sound?.ambience;
       if (!ambience) return;
+      live.add(stop.slug);
       this.set(stop.slug, heard ? 0 : levels.weight(i) * AMBIENCE, () => this.openAmbience(ambience), CROSSFADE / 3);
     });
+    for (const key of this.channels.keys()) if (!live.has(key)) this.set(key, 0, () => this.channels.get(key)!);
   }
 
   /**
@@ -207,8 +215,17 @@ class Sound {
 
   /** A song is over. The journey moves on if the visitor is at it; otherwise the song starts again. */
   private finish(index: number, number: number, levels: Levels, audio?: HTMLAudioElement) {
+    // `index` was right when the song opened; the list of releases may have changed since.
     const stop = this.stops[index];
-    const key = `${stop.slug}/${stop.songs[number].slug}`;
+    const song = stop?.songs[number];
+    if (!stop || !song) return;
+    const key = `${stop.slug}/${song.slug}`;
+    // An mp3 that is no longer this song's live channel (its release left the page, or it is fading
+    // out) does not start again: it would loop on where nothing can reach it.
+    if (audio) {
+      const channel = this.channels.get(key);
+      if (channel?.audio !== audio || channel.level === 0) return;
+    }
     const focused = this.position?.key === key;
     if (focused) {
       if (this.position!.ended) return;
@@ -228,16 +245,25 @@ class Sound {
    */
   private set(key: string, level: number, open: () => Channel, fade = FADE) {
     let channel = this.channels.get(key);
-    if (!channel && level > 0) {
+    if (!channel) {
+      if (level <= 0) return;
       channel = open();
       this.channels.set(key, channel);
     }
-    if (!channel || channel.level === level) return;
+    if (channel.level === level) return;
     channel.level = level;
     channel.gain.gain.setTargetAtTime(level * level, this.ctx!.currentTime, fade);
+    // Silent channels stay a while: needed again (scrolling back and forth), the same one fades back
+    // in. A new one on top of the old would stack up and grow loud.
+    clearTimeout(channel.closing);
+    channel.closing = undefined;
     if (level === 0) {
-      this.channels.delete(key);
-      setTimeout(channel.stop, fade * 5000);
+      const silent = channel;
+      silent.closing = window.setTimeout(() => {
+        if (this.channels.get(key) !== silent || silent.level !== 0) return;
+        this.channels.delete(key);
+        silent.stop();
+      }, fade * 5000);
     }
   }
 

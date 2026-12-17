@@ -25,7 +25,7 @@ Read `ai/knowledge/content-model.md` and the "Things every change must keep" par
    - the camera's way derived from the songs' views (`corridor.ts`), so trees and herds keep off it when a view moves;
    - forests in blocks, each in `<Within>`; no real lights inside a zone (use `Glow`);
    - a test like `test/foggy-valley.test.ts`: the whole way 2 m above ground and water, 1 m from every model;
-   - `glide: 'steady'` when the stops are far apart, and `pace` below 1 when the album gets long.
+   - `pace` below 1 when the album gets long.
 
 5. **Way in and out.** One or two `arrive` views that land well after the zoom from the previous world, one or two `leave` views that look somewhere worth zooming out of. Place them with F and K in `npm run dev`.
 

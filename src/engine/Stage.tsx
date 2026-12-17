@@ -1,6 +1,7 @@
-import { useDeferredValue, useMemo, useRef } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import releaseModels from 'virtual:release-models';
 import { isBuilding } from '../kit/buildQueue';
 import { applyAtmosphere, noiseGLSL } from './atmosphere';
 import { sampleCamera } from './cameraPath';
@@ -9,6 +10,7 @@ import { journey, useJourney, type LiveWorld } from './journey';
 import { clamp } from './route';
 import { sound } from './sound';
 import { transitions } from './transitions';
+import { keepModels } from './modelFiles';
 import { lightWorld, World } from './World';
 import { prepare, uploadNext } from './warm';
 import type { Stop } from './types';
@@ -293,6 +295,11 @@ export function Stage({ stops }: { stops: Stop[] }) {
   // Building a landscape takes a moment. Deferred, React does it in pieces between frames.
   const indexes = useDeferredValue(wanted.join());
   const live = indexes.split(',').map(Number);
+  // Their model files come down now, the current world's first, so a zone does not wait for the network.
+  useEffect(() => {
+    const order = [active, ...live.filter((i) => i !== active)];
+    keepModels(order.flatMap((i) => releaseModels[stops[i]?.slug] ?? []));
+  }, [indexes]);
   return (
     <>
       {live.map((i) => (

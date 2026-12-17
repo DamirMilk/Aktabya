@@ -1,9 +1,10 @@
 import { Suspense, useEffect, useMemo } from 'react';
 import { useLoader } from '@react-three/fiber';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { atmosphereUniforms } from '../engine/atmosphere';
+import { atmosphereFor } from '../engine/atmosphere';
+import { fetchedModel } from '../engine/modelFiles';
 import { bake } from './bake';
 import { Scatter, type Spot } from './Scatter';
 
@@ -17,9 +18,18 @@ type Vec3 = [number, number, number];
 
 const withMeshopt = (loader: GLTFLoader) => void loader.setMeshoptDecoder(MeshoptDecoder);
 
+/** A GLTFLoader that takes the fetched bytes when there are any, and the network otherwise. */
+class ModelLoader extends GLTFLoader {
+  load(url: string, onLoad: (gltf: GLTF) => void, onProgress?: (event: ProgressEvent) => void, onError?: (error: unknown) => void) {
+    const bytes = fetchedModel(url);
+    if (!bytes) return super.load(url, onLoad, onProgress, onError);
+    void bytes.then((b) => (b ? this.parse(b.slice(0), THREE.LoaderUtils.extractUrlBase(url), onLoad, onError) : super.load(url, onLoad, onProgress, onError)));
+  }
+}
+
 /** The loaded model. Suspends while loading; prefer <Model> and <ModelScatter>, which handle that. */
 export function useModel(url: string) {
-  const gltf = useLoader(GLTFLoader, url, withMeshopt);
+  const gltf = useLoader(ModelLoader, url, withMeshopt);
   useHold(url, gltf.scene);
   return gltf;
 }
@@ -48,7 +58,7 @@ function useHold(url: string, scene: THREE.Object3D) {
 function free(url: string, scene: THREE.Object3D) {
   if ((users.get(url) ?? 0) > 0) return;
   timers.delete(url);
-  useLoader.clear(GLTFLoader, url);
+  useLoader.clear(ModelLoader, url);
   scene.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -144,7 +154,7 @@ function grazing(material: THREE.Material, graze: Graze): THREE.Material {
     uNear: { value: new THREE.Vector2(graze.to ?? 14, graze.from ?? 34) },
   };
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, atmosphereUniforms, uniforms);
+    Object.assign(shader.uniforms, atmosphereFor(m), uniforms);
     shader.vertexShader = `uniform vec2 uNeck, uNear; uniform float uLift, uTime;\n${shader.vertexShader}`.replace(
       '#include <begin_vertex>',
       /* glsl */ `#include <begin_vertex>

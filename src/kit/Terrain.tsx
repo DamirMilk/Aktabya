@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { atmosphereUniforms } from '../engine/atmosphere';
+import { atmosphereFor } from '../engine/atmosphere';
 import { useBuiltGeometry } from './buildQueue';
 import { buildChunk } from './chunk';
 
@@ -105,7 +105,7 @@ function useGroundMaterial(grain: number, bump: number): THREE.Material {
   const material = useMemo(() => {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
     m.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, atmosphereUniforms, { uGrainScale: { value: grain }, uBump: { value: bump } });
+      Object.assign(shader.uniforms, atmosphereFor(m), { uGrainScale: { value: grain }, uBump: { value: bump } });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vGround;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = (modelMatrix * vec4(position, 1.)).xyz;');

@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { veilOf } from './atmosphere';
 import { journey } from './journey';
 
 /**
  * The first time something new is drawn, the browser compiles its shader and uploads its textures,
  * and the picture stands still for 50 to 250 ms. This compiles in the background and uploads one
- * texture per frame, and keeps the object out of sight until both are done.
+ * texture per frame, and keeps the object out of sight until both are done. Then it comes out of the
+ * fog over a moment instead of popping up, which is what a slow machine would otherwise show.
  */
 
 const known = new WeakSet<THREE.Material>();
@@ -60,6 +62,31 @@ export function prepare(gl: THREE.WebGLRenderer, index: number): void {
 /** Uploads the next waiting texture. Call every frame. */
 export const uploadNext = upload;
 
+/** Materials being compiled and uploaded, and when they are done. */
+const waiting = new WeakMap<THREE.Material, Promise<void>>();
+/** Objects already looked at, so each is hidden at most once. */
+const seen = new WeakSet<THREE.Object3D>();
+
+const uploadedAll = (textures: THREE.Texture[]) =>
+  new Promise<void>((resolve) => {
+    const check = () => (textures.every((t) => uploaded.has(t)) ? resolve() : requestAnimationFrame(check));
+    check();
+  });
+
+/** How long something new takes to come out of the fog, in ms. */
+const EMERGE = 900;
+
+function emerge(material: THREE.Material): void {
+  const veil = veilOf(material);
+  const start = performance.now();
+  veil.value = 1;
+  requestAnimationFrame(function step() {
+    const t = Math.min((performance.now() - start) / EMERGE, 1);
+    veil.value = 1 - t * t * (3 - 2 * t);
+    if (t < 1) requestAnimationFrame(step);
+  });
+}
+
 /** Call every frame for a group whose content can appear late. */
 export function warm(gl: THREE.WebGLRenderer, group: THREE.Object3D, index: number): void {
   const world = journey.worlds.get(index);
@@ -71,16 +98,29 @@ export function warm(gl: THREE.WebGLRenderer, group: THREE.Object3D, index: numb
   const hurry = !entered || leaving !== null;
   group.traverse((o) => {
     const { material } = o as THREE.Mesh;
-    if (!material || Array.isArray(material) || known.has(material)) return;
-    known.add(material);
-    if (hurry || !o.visible) return;
+    if (!material || Array.isArray(material) || seen.has(o)) return;
+    seen.add(o);
+    let ready = waiting.get(material);
+    if (!ready) {
+      if (known.has(material)) return;
+      known.add(material);
+      if (hurry || !o.visible) return;
+      const textures = texturesOf(material);
+      queue.push(...textures);
+      ready = compile(gl, o, world.camera, world.scene)
+        .then(() => uploadedAll(textures))
+        .then(() => {
+          waiting.delete(material);
+          emerge(material);
+        });
+      waiting.set(material, ready);
+    }
+    // Everything sharing a material that is not ready yet waits for it, or its first draw would
+    // compile on the spot and stall the picture.
+    if (!o.visible) return;
     o.visible = false;
-    const textures = texturesOf(material);
-    queue.push(...textures);
-    void compile(gl, o, world.camera, world.scene).then(function show() {
-      if (!o.parent) return; // Gone with its zone.
-      if (textures.every((t) => uploaded.has(t))) o.visible = true;
-      else requestAnimationFrame(show);
+    void ready.then(() => {
+      if (o.parent) o.visible = true; // Unless it went with its zone.
     });
   });
 }

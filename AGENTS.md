@@ -34,7 +34,7 @@ Read the one file that matches the task, then the code you are about to change:
 - Use the scripts to create albums and songs; they get the numbering, links and audio paths right.
 - Never put mp3s in the site build: the Static Web Apps Free plan caps the site at 250 MB. Audio goes through `audioUrl()` in `src/engine/releases.ts`.
 - No server, database or paid Azure resource beyond what `infra/main.bicep` makes without asking first. The subscription is a $50 a month dev/test credit.
-- 3D objects: code first. Meshy only as the `meshy-model` skill says, never a Meshy call that costs credits before telling Damir what and how much, and every model recorded in the ledger in `ai/knowledge/models.md`.
+- 3D objects: code first. Meshy only as the `meshy-model` skill says, and always picture first (Meshy draws a picture, Damir approves it, shape and texture are made from it); never a Meshy call that costs credits before telling Damir what and how much, and every model recorded in the ledger in `ai/knowledge/models.md`.
 - New npm dependencies need a reason the existing ones cannot cover.
 - Every world must keep working without WebGL and with reduced motion (see `ai/knowledge/engine.md`).
 

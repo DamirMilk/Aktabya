@@ -1,10 +1,14 @@
-// npm run optimize-model -- <source.glb> <name> [--tris 6000] [--texture-size 2048] [--no-textures]
+// npm run optimize-model -- <source.glb> <name> [--tris 6000] [--texture-size 2048] [--no-textures] [--for-meshy]
 //
 // Makes a downloaded model (Meshy or anything else) fit for the site and writes it to
 // public/models/<name>.glb: merges duplicates, cuts triangles down to --tris if it is over,
 // converts textures to webp no larger than --texture-size (default 2048), or drops them with
 // --no-textures, then compresses. Fails when the result is over budget, so nothing heavy gets
 // committed by accident.
+//
+// --for-meshy: only reduce the shape, and write it uncompressed and without textures to
+// assets-src/<name>.upload.glb, for Meshy to texture (create_upload, then texture_model with
+// model_upload_id). For shapes made without Meshy's remesh, which fills hollows: see the meshy-model skill.
 import { mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { Logger, NodeIO } from '@gltf-transform/core';
@@ -26,11 +30,12 @@ const valued = ['--tris', '--texture-size'];
 const [source, name] = args.filter((a, i) => !a.startsWith('--') && !valued.includes(args[i - 1]));
 const budget = option('tris', 6000);
 const textureSize = option('texture-size', 2048);
-const keepTextures = !flag('no-textures');
+const forMeshy = flag('for-meshy');
+const keepTextures = !flag('no-textures') && !forMeshy;
 
 const fail = (message) => {
   console.error(message);
-  console.error('Usage: npm run optimize-model -- <source.glb> <name> [--tris 6000] [--texture-size 2048] [--no-textures]');
+  console.error('Usage: npm run optimize-model -- <source.glb> <name> [--tris 6000] [--texture-size 2048] [--no-textures] [--for-meshy]');
   process.exit(1);
 };
 if (!source || !name) fail('Give the source file and a name for the result.');
@@ -59,6 +64,12 @@ await doc.transform(dedup(), weld(), prune());
 const welded = triangles(doc);
 if (welded > budget) {
   await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: budget / welded, error: 0.02 }), prune());
+}
+if (forMeshy) {
+  const upload = join(import.meta.dirname, '..', 'assets-src', `${name}.upload.glb`);
+  await io.write(upload, doc);
+  console.log(`assets-src/${name}.upload.glb\n  triangles  ${Math.round(before)} -> ${Math.round(triangles(doc))} (budget ${budget})\n  size       ${(statSync(upload).size / 1024).toFixed(0)} KB, uncompressed, no textures: upload it to Meshy for texturing`);
+  process.exit(0);
 }
 if (keepTextures) {
   await doc.transform(textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [textureSize, textureSize] }));

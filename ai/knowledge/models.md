@@ -15,7 +15,7 @@ How objects get into the worlds. The decision between code and Meshy, and the on
 - A model is freed (cache, geometry, textures) 15 s after the last `Model`/`ModelScatter` using it is gone. Heavy models seen from afar get a lighter level: `<Model far={{ url, distance }}>` (a `THREE.LOD`), made with `optimize-model` from the same textured file. `ModelScatter` with `graze` turns an animal's head in the shader: it grazes, and looks up as the camera passes.
 - KTX2 textures were considered and dropped (2026-12-17): freeing models and uploading one texture per frame already solved memory and stalls, and KTX2 either breaks the 4 MB limit or blurs Meshy's textures.
 - Models take fog and light like every other material (see `atmosphere.ts`).
-- Meshy: remote MCP server `https://mcp.meshy.ai/mcp`, browser sign-in with Damir's Meshy account, paid plan with commercial licence. Configured for Claude Code in the project's `.mcp.json` (server `meshy`); the first use asks to approve the project server and to sign in.
+- Meshy: remote MCP server `https://mcp.meshy.ai/mcp`, browser sign-in with Damir's Meshy account, paid plan with commercial licence. Configured for Claude Code in `.mcp.json` (server `meshy`), which is per person and gitignored; `.mcp.example.json` is the template in git. The first use asks to approve the project server and to sign in.
 
 ## Ledger
 

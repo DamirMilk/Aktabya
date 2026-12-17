@@ -9,6 +9,8 @@ npm run build    # files for your host in dist/
 npm test
 ```
 
+Working with Claude Code: the MCP servers (GitHub, ElevenLabs, Meshy) are set up per person and `.mcp.json` is not in git. Copy `.mcp.example.json` to `.mcp.json` and delete the servers you will not use. GitHub needs a personal access token in the environment variable `GITHUB_PAT`; ElevenLabs and Meshy ask you to sign in with your own account the first time, through `/mcp`. Nothing on the site depends on them.
+
 ## Albums and songs
 
 Every album (or EP, or single) is one world. Its songs are places inside that world: scrolling flies the camera from one song to the next, and each song's text and audio show up while you stand at it.

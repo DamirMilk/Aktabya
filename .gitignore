@@ -4,3 +4,4 @@ dist
 _snapshot.tgz
 _sums.txt
 assets-src/
+.mcp.json

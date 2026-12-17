@@ -2,6 +2,8 @@
 
 For a Claude Code session in this repo. Read `AGENTS.md` and the files it routes to first.
 
+**Status (2026-12-17): done, Phases 0 to 7, on branch `foggy-valley-expansion`.** Before release: the band replaces the placeholder titles, taglines, dates and lengths of songs 4-12 (songs 3-12 share the date 2027-01-22), and someone listens to the album through with real mp3s, sound on, which the work was not checked with. The decisions taken along the way are in the phases below and in `ai/knowledge/`.
+
 ## Goal
 
 Turn Foggy Valley from a short stretch of river (420 x 620 m) into a journey of about 3 km for an album of 12 songs of about 4 minutes each. Every song gets its own place worth standing in for 4 minutes while the camera glides on to the next one. The whole way stays in the valley's look: grey-green, soft light, fog everywhere, dark silhouettes, no saturated colour.

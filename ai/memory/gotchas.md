@@ -2,6 +2,10 @@
 
 Things that cost time once, or would have. Newest first. Format: date, what happened, what to do. Keep under 150 lines: merge or delete entries that stopped being true.
 
+## 2026-12-17 The camera lurched at every song change
+
+When a song ended, the camera (already at the next stop) shot ahead and fell back while the page scrolled to the next song. Three causes stacked: the glide offset was smoothed on its own, so scroll + glide overshot while the scroll caught up; for a few frames nothing led and the camera snapped to the scroll, which sits 0.1 screens (about 9 m) past the stop; and the glide stopped dead and started at full speed. Fixed in `journey.ts` (the glide gives up what the scroll gains while songs lead, holds still in between, follows songs exactly, `eased` in and out). To check, measure camera speed in metres per second around a song change, not in path units: a path unit is far more metres between stops than at one.
+
 ## 2026-12-17 A zone's 150 m of hysteresis draws a whole forest nobody can see
 
 Coming up the valley, the river zone (2,600 trees in one instanced mesh) stayed built 600-700 m behind the camera, and a zone whose song comes next loads early, so the meadow drew 2.1 M triangles where a fresh visit drew 1.1 M. Fog hides everything past about 260 m, but nothing stopped the drawing. Keep `reach` to about twice the fog's range, split anything big into blocks (`blocks()` in `foggy-valley/zones/common.ts`), and wrap each in `<Within>` so blocks lost in the fog are skipped. Measure along the glide, not only at the stops: shots from a fresh page miss it.

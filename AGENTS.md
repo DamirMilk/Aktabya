@@ -19,7 +19,7 @@ Read the one file that matches the task, then the code you are about to change:
 ## Map
 
 - `src/releases/<album>/` content: `release.ts` (album, sky, way in and out), `Scene.tsx` (the world), `songs/NN-slug.ts` (one per song)
-- `src/kit/` building blocks for scenes: terrain, water, trees, mist, birds, planets, scatter
+- `src/kit/` building blocks for scenes: terrain (whole or in chunks), water, waterfalls, trees, rocks, walls, fog, clouds, light, models, scatter, and `Zone` and `Within` for big worlds (list in `README.md`)
 - `src/engine/` everything else: `layout.ts` and `route.ts` are pure maths with tests, `Stage.tsx` renders, `sound.ts` plays
 - `src/ui/` the HTML on top: gate, header, album and song texts, timeline
 - `scripts/` `new-album` and `add-song`

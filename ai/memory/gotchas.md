@@ -2,6 +2,10 @@
 
 Things that cost time once, or would have. Newest first. Format: date, what happened, what to do. Keep under 150 lines: merge or delete entries that stopped being true.
 
+## 2026-12-17 Snapshots under software WebGL never went quiet
+
+`npm run snapshots` first waited a fixed 20 s and saved a beach with no sea or ground (its shaders still compiling), then waited for quiet and Foggy Valley never got there. Two causes: the neighbouring worlds kept the texture queue busy, and the landscape is built 5 ms per frame, which at two frames a second takes many minutes. Snapshot mode shows the one release alone, gives the build queue 250 ms a frame, starts unblurred, and `aktabyaBusy()` says what it is waiting for. A Vite preview already running for the project also blocks a second one (`vite:command-lock`), and Chrome then photographs its error page: the script checks for the canvas before saving.
+
 ## 2026-12-17 GitHub's token subject has the account and repository IDs in it
 
 The first deploy failed at `azure/login` with `AADSTS700213 No matching federated identity record`: GitHub sent `repo:DamirMilk@53854703/Aktabya@1499219965:pull_request`, the federated credential expected `repo:DamirMilk/Aktabya:pull_request`. Azure compares the subject as exact text. `githubRepo` in `infra/main.bicep` is written with the IDs; for another repository, copy it from the "subject claim" line `azure/login` prints.

@@ -291,15 +291,19 @@ function Precompile({ indexes }: { indexes: string }) {
 /** Keeps the current release, its neighbours and the one being left loaded. The rest is unmounted. */
 export function Stage({ stops }: { stops: Stop[] }) {
   const { active, leaving } = useJourney();
-  const wanted = stops.map((_, i) => i).filter((i) => Math.abs(i - active) <= 1 || i === leaving);
-  // Building a landscape takes a moment. Deferred, React does it in pieces between frames.
-  const indexes = useDeferredValue(wanted.join());
-  const live = indexes.split(',').map(Number);
+  // By slug, not index: when the list changes (one release, or all), the deferred value is one render
+  // behind and its indexes would point at other releases.
+  const wanted = stops.filter((_, i) => Math.abs(i - active) <= 1 || i === leaving).map((s) => s.slug);
+  // Building a landscape takes a moment. Deferred, React does it in pieces between frames. Nothing on
+  // the very first render: a link into the site has not moved the journey to its world yet.
+  const slugs = useDeferredValue(wanted.join(), '');
+  const live = stops.flatMap((s, i) => (slugs.split(',').includes(s.slug) ? [i] : []));
+  const indexes = live.join();
   // Their model files come down now, the current world's first, so a zone does not wait for the network.
   useEffect(() => {
     const order = [active, ...live.filter((i) => i !== active)];
     keepModels(order.flatMap((i) => releaseModels[stops[i]?.slug] ?? []));
-  }, [indexes]);
+  }, [indexes, stops]);
   return (
     <>
       {live.map((i) => (

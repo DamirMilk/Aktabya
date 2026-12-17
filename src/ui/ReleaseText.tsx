@@ -5,12 +5,12 @@ import { isOut } from '../engine/releases';
 import type { ReleaseLink, SongStop, Stop } from '../engine/types';
 import { Lettering } from './Lettering';
 
-const TYPES = { single: 'Single', ep: 'EP', lp: 'Album' } as const;
+export const TYPES = { single: 'Single', ep: 'EP', lp: 'Album' } as const;
 
 const formatDate = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
-const when = (date: string) => `${isOut(date) ? 'Released' : 'Out'} ${formatDate(date)}`;
+export const when = (date: string) => `${isOut(date) ? 'Released' : 'Out'} ${formatDate(date)}`;
 
 /** A soft patch behind the text in the place's own sky: the dark end under light ink, the bright end under dark ink. */
 function scrimOf(ink: string, sky: { zenith: string; horizon: string }): string {

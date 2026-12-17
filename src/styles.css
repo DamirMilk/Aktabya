@@ -445,30 +445,41 @@ main {
 
 /* Entry screen */
 
-.gate {
+/* Start page: every release as a cover, and Everything. The first world waits blurred behind it. */
+html:has(.start) {
+  overflow: hidden;
+}
+
+.start {
   position: fixed;
   z-index: 4;
   inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.start-inner {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   align-items: center;
-  padding: var(--edge);
+  min-height: 100%;
+  padding: clamp(4rem, 14vh, 9rem) var(--edge) 4rem;
   text-align: center;
 }
 
-.gate .word {
+.start .word {
   margin: 0;
 }
 
-.gate p {
+.start-inner > p {
   margin-top: 1.5rem;
   max-width: 30ch;
   font-size: 1.1875rem;
   text-wrap: balance;
 }
 
-.gate-actions {
+.start-actions {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -476,12 +487,114 @@ main {
   margin-top: 2.25rem;
 }
 
+.start-actions .button {
+  padding-inline: 2rem;
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.start-actions .button:hover {
+  background: transparent;
+  color: var(--ink);
+}
+
+.covers {
+  display: grid;
+  /* Two a row on a phone; on wide screens no wider than the covers need (--count, set by Start). */
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 42%), 1fr));
+  gap: clamp(1rem, 2.5vw, 2rem);
+  width: 100%;
+  max-width: min(64rem, var(--count) * 16rem);
+  margin-top: clamp(3rem, 8vh, 5rem);
+}
+
+.cover {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  text-align: left;
+}
+
+.cover-art {
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  padding: 0.75rem;
+  background: linear-gradient(var(--zenith), var(--horizon));
+  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.18);
+  font-family: 'Anybody Variable', system-ui, sans-serif;
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.05;
+  transition: transform 300ms var(--ease);
+}
+
+img.cover-art {
+  padding: 0;
+}
+
+.cover:hover .cover-art,
+.cover:focus-visible .cover-art {
+  transform: translateY(-0.25rem);
+}
+
+.cover-title {
+  margin-top: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.cover-facts {
+  font-size: 0.875rem;
+  opacity: 0.75;
+}
+
+/* At the end of the way: back to the covers. */
+.end {
+  position: fixed;
+  z-index: 3;
+  inset: 50% 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+  padding-inline: var(--edge);
+  translate: 0 -50%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 600ms;
+}
+
+.end[data-visible='true'] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Filled, so they read over any world. */
+.end .button {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--on-ink);
+}
+
+.end .button:hover {
+  background: var(--on-ink);
+  color: var(--ink);
+}
+
+/* npm run snapshots: the world alone. */
+.snapshot :is(.header, .release, .timeline, .start, .end) {
+  visibility: hidden;
+}
+
 .text-button {
   padding: 0.5rem;
 }
 
 /* Development only: press F to fly around. */
-.free-camera :is(.header, .release, .timeline, .gate) {
+.free-camera :is(.header, .release, .timeline, .start, .end) {
   visibility: hidden;
 }
 
@@ -527,6 +640,11 @@ main {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .cover:hover .cover-art,
+  .cover:focus-visible .cover-art {
+    transform: none;
+  }
+
   .lettering .word > span {
     filter: none;
     transition: opacity 400ms !important;

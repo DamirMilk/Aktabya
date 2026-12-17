@@ -7,13 +7,16 @@ src/releases/foggy-valley/        folder name = album slug = link #foggy-valley
   release.ts                      defineRelease({...})
   Scene.tsx                       default export: the 3D world
   songs/01-first-light.ts         defineSong({...}); 01 = track number, first-light = link #foggy-valley/first-light
+  cover.jpg                       optional: the band's artwork on the start page, square (.png, .webp too)
+  snapshot.jpg                    still of the world, `npm run snapshots`; the start page's cover until there is a cover.jpg
 public/audio/foggy-valley/01-first-light.mp3
 ```
 
 - Discovery is by glob in `src/engine/releases.ts`. There is no list to update.
 - A leading underscore hides a folder (`_foggy-valley/`) or a song file (`songs/_04-draft.ts`). `add-song` still counts hidden files when it picks the next number.
 - Song files must match `NN-slug.ts`, or the site throws at startup with the file name.
-- Albums are ordered by `date` (`band.order` in `src/site.config.ts`), songs by track number.
+- Albums are ordered by `date` (`band.order` in `src/site.config.ts`), songs by track number. The start page's covers and Everything follow the same order.
+- Covers are found by glob in `src/ui/covers.ts`: `cover.*` before `snapshot.*`. Neither: the title on the world's sky.
 
 ## Album (`Release` in `src/engine/types.ts`)
 

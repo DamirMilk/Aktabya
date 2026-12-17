@@ -8,9 +8,12 @@ interface Props {
   onSound: (on: boolean) => void;
   repeat: boolean;
   onRepeat: (on: boolean) => void;
+  /** Something is playing (or gliding on): the button pauses it. Otherwise it plays. */
+  playing: boolean;
+  onPlay: () => void;
 }
 
-export function Header({ band, visible, soundOn, onSound, repeat, onRepeat }: Props) {
+export function Header({ band, visible, soundOn, onSound, repeat, onRepeat, playing, onPlay }: Props) {
   return (
     <header className="header" data-visible={visible} inert={!visible}>
       <button className="band" onClick={() => journey.goTo(0)}>
@@ -22,6 +25,9 @@ export function Header({ band, visible, soundOn, onSound, repeat, onRepeat }: Pr
             {l.label}
           </a>
         ))}
+        <button aria-pressed={playing} onClick={onPlay} title={playing ? 'Pause (space)' : 'Play (space)'}>
+          {playing ? 'Pause' : 'Play'}
+        </button>
         {/* Songs only play on by themselves with sound, so repeating only means something then. */}
         {soundOn && (
           <button aria-pressed={repeat} onClick={() => onRepeat(!repeat)} title="Start the album over after its last song">

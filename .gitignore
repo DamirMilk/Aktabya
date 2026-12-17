@@ -3,3 +3,4 @@ dist
 *.local
 _snapshot.tgz
 _sums.txt
+assets-src/

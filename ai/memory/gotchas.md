@@ -2,6 +2,34 @@
 
 Things that cost time once, or would have. Newest first. Format: date, what happened, what to do. Keep under 150 lines: merge or delete entries that stopped being true.
 
+## 2026-12-17 GitHub's token subject has the account and repository IDs in it
+
+The first deploy failed at `azure/login` with `AADSTS700213 No matching federated identity record`: GitHub sent `repo:DamirMilk@53854703/Aktabya@1499219965:pull_request`, the federated credential expected `repo:DamirMilk/Aktabya:pull_request`. Azure compares the subject as exact text. `githubRepo` in `infra/main.bicep` is written with the IDs; for another repository, copy it from the "subject claim" line `azure/login` prints.
+
+## 2026-12-17 The camera lurched at every song change
+
+When a song ended, the camera (already at the next stop) shot ahead and fell back while the page scrolled to the next song. Three causes stacked: the glide offset was smoothed on its own, so scroll + glide overshot while the scroll caught up; for a few frames nothing led and the camera snapped to the scroll, which sits 0.1 screens (about 9 m) past the stop; and the glide stopped dead and started at full speed. Fixed in `journey.ts` (the glide gives up what the scroll gains while songs lead, holds still in between, follows songs exactly, `eased` in and out). To check, measure camera speed in metres per second around a song change, not in path units: a path unit is far more metres between stops than at one.
+
+## 2026-12-17 A zone's 150 m of hysteresis draws a whole forest nobody can see
+
+Coming up the valley, the river zone (2,600 trees in one instanced mesh) stayed built 600-700 m behind the camera, and a zone whose song comes next loads early, so the meadow drew 2.1 M triangles where a fresh visit drew 1.1 M. Fog hides everything past about 260 m, but nothing stopped the drawing. Keep `reach` to about twice the fog's range, split anything big into blocks (`blocks()` in `foggy-valley/zones/common.ts`), and wrap each in `<Within>` so blocks lost in the fog are skipped. Measure along the glide, not only at the stops: shots from a fresh page miss it.
+
+## 2026-12-16 The first object with a new kind of material freezes the picture
+
+The browser compiles a shader when it is first drawn, and uploads a model's textures then too: 50-250 ms of standstill, once each, so a second ride over the same stretch looks fine. `Zone` hides a new object until its shader is compiled in the background and its textures are uploaded, one per frame (`src/engine/warm.ts`). Anything new that appears during the flight belongs in a Zone. To measure it, scroll through the production build in a fresh browser profile; the second pass proves nothing. Neighbouring worlds are prepared the same way (`prepare`, called from `Precompile` in `Stage.tsx`). Compile for the render target the worlds are really drawn into (half float, no tone mapping): compiled for the screen, the programs are other variants and the first real draw compiles again. That cost 270 ms at every hand-over until 2026-12-17.
+
+## 2026-12-17 Loaded models never left the graphics card
+
+`useLoader` caches forever, so every model ever shown kept its textures on the GPU: 406 MB after one ride through Foggy Valley. `useModel` now counts its users and frees a model 15 s after the last one is gone (`src/kit/Model.tsx`); the same ride ends at 7 MB.
+
+## 2026-12-16 A light inside a Zone stalls the picture when the zone comes or goes
+
+Three.js builds the number of lights into every lit shader. When a zone with the lantern boat (a `pointLight`) was unmounted, all lit materials recompiled: one frame of 130-150 ms, only the first time, so easy to miss. Keep real lights outside zones, so their number never changes. Glows and lit windows are emissive shapes.
+
+## 2026-12-16 Optimized models are cut off at 1 unit if you transform their points
+
+`optimize-model` stores points as whole numbers that only hold -1 to 1, with the real size in the model's matrix. `geometry.applyMatrix4` on that turned a 6 m box into a 2 m one, without an error. Use `bake()` in `src/kit/bake.ts`, which makes floats of them first. `Model` is not affected.
+
 ## 2026-12-16 Anything timed on the audio does nothing without audio
 
 The first version of the song glide only ran while an mp3 was actually playing. The placeholder songs have no mp3 and visitors may keep sound off, so on Damir's machine the camera just stood still. Anything that follows a song (camera, moving on) must also work on the clock in `sound.ts`, and be tested with sound off and without mp3s.

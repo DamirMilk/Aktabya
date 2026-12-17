@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useRef } from 'react';
+import { useDeferredValue, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { isBuilding } from '../kit/buildQueue';
@@ -9,7 +9,8 @@ import { journey, useJourney, type LiveWorld } from './journey';
 import { clamp } from './route';
 import { sound } from './sound';
 import { transitions } from './transitions';
-import { World } from './World';
+import { lightWorld, World } from './World';
+import { prepare, uploadNext } from './warm';
 import type { Stop } from './types';
 
 /** Renders the one or two visible worlds to textures and combines them into the final picture. */
@@ -96,6 +97,7 @@ const createTarget = () =>
   });
 
 const look = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
 
 /**
  * `side` is only given while a world jumps back into itself (repeating an album): the same world is
@@ -109,8 +111,7 @@ function placeCamera({ camera }: LiveWorld, index: number, aspect: number, side:
   }
 
   const self = journey.selfJump;
-  const at = self && side === 'from' ? self.at : journey.cameraAt(index);
-  const shot = sampleCamera(journey.shots[index], at);
+  const shot = sampleCamera(journey.shots[index], journey.cameraAtSide(index, side));
   const still = journey.reducedMotion;
   const { from, to, mix } = journey.route;
 
@@ -137,6 +138,12 @@ function placeCamera({ camera }: LiveWorld, index: number, aspect: number, side:
     camera.translateX((sx * 0.02 + Math.sin(journey.time * 0.23) * 0.004) * reach);
     camera.translateY((sy * 0.012 + Math.sin(journey.time * 0.31) * 0.003) * reach);
     camera.lookAt(look);
+  }
+  // Turned by the visitor dragging, around the camera itself.
+  const { yaw, pitch } = journey.look;
+  if (yaw || pitch) {
+    camera.rotateOnWorldAxis(UP, yaw);
+    camera.rotateX(pitch);
   }
   if (shot.roll) camera.rotateZ(THREE.MathUtils.degToRad(shot.roll));
   camera.updateMatrixWorld();
@@ -219,33 +226,34 @@ function Compositor() {
     const aspect = state.size.width / state.size.height;
 
     const draw = (index: number, into: THREE.WebGLRenderTarget, side: 'from' | 'to' | null) => {
+      const mood = journey.moodAt(index, journey.cameraAtSide(index, side));
       into.setSize(size.x, size.y);
       gl.setRenderTarget(into);
       const world = journey.worlds.get(index);
       if (world) {
         if (side) placeCamera(world, index, aspect, side);
-        applyAtmosphere(world.stop.atmosphere, journey.time);
+        applyAtmosphere(mood, journey.time);
+        if (journey.moods[index].length > 1) lightWorld(world, mood);
         gl.render(world.scene, world.camera);
       } else {
         gl.clear();
       }
+      return mood;
     };
 
     // Repeating an album draws its world twice: as the camera left it and as it arrives again.
-    draw(from, rig.from, self ? 'from' : null);
-    if (blending) draw(to, rig.to, self ? 'to' : null);
+    const a = draw(from, rig.from, self ? 'from' : null);
+    const b = blending ? draw(to, rig.to, self ? 'to' : null) : a;
     gl.setRenderTarget(null);
 
-    const a = journey.stops[from].atmosphere;
-    const b = journey.stops[to].atmosphere;
     const blend = (x: number, y: number) => x + (y - x) * mix;
     u.tFrom.value = rig.from.texture;
     u.tTo.value = rig.to.texture;
     u.uMix.value = blending ? Math.max(mix, 1e-4) : 0;
     u.uClock.value = journey.time;
     u.uDefocus.value = journey.defocus;
-    u.uExposure.value = blend(a.exposure ?? 1, b.exposure ?? 1);
-    u.uGrain.value = blend(a.grain ?? 0.05, b.grain ?? 0.05);
+    u.uExposure.value = blend(a.exposure, b.exposure);
+    u.uGrain.value = blend(a.grain, b.grain);
     if (blending) {
       const t = transitions[journey.stops[to].arrival ?? 'mist'];
       const still = journey.reducedMotion;
@@ -256,7 +264,7 @@ function Compositor() {
       u.uRim.value = still ? 0 : t.rim;
       u.uRimColor.value.set(t.rimColor);
       if (t.veilColor) u.uVeilColor.value.set(t.veilColor);
-      else u.uVeilColor.value.set(a.sky.horizon).lerp(rig.tint.set(b.sky.horizon), mix);
+      else u.uVeilColor.value.fromArray(a.horizon).lerp(rig.tint.fromArray(b.horizon), mix);
     }
     gl.render(rig.scene, rig.camera);
   }, 1);
@@ -264,20 +272,17 @@ function Compositor() {
   return null;
 }
 
-/** Compiles the neighbours' shaders while the visitor is still reading, so arriving does not stutter. */
+/**
+ * Gets the neighbours ready while the visitor is still reading, so arriving does not stutter: their
+ * shaders compiled and their textures uploaded. Their scenes load late, so it keeps looking.
+ */
 function Precompile({ indexes }: { indexes: string }) {
-  const gl = useThree((s) => s.gl);
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (isBuilding()) return;
-      clearInterval(timer);
-      for (const i of indexes.split(',').map(Number)) {
-        const world = journey.worlds.get(i);
-        if (world) void gl.compileAsync(world.scene, world.camera);
-      }
-    }, 300);
-    return () => clearInterval(timer);
-  }, [gl, indexes]);
+  useFrame(({ gl }) => {
+    uploadNext(gl);
+    // Walking a whole scene every frame costs about a millisecond; a few times a second is enough.
+    if (isBuilding() || gl.info.render.frame % 20 !== 0) return;
+    for (const i of indexes.split(',').map(Number)) if (i !== journey.route.active) prepare(gl, i);
+  });
   return null;
 }
 

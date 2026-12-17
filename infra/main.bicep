@@ -11,6 +11,9 @@ param location string = 'westeurope'
 @description('Extra sites allowed to play the audio, such as a custom domain: [\'https://aktabya.com\'].')
 param extraOrigins array = []
 
+@description('The GitHub repository whose workflow (.github/workflows/site.yml) deploys the site, as GitHub names it in its tokens: owner@ownerId/repo@repoId. The IDs are in the "subject claim" that azure/login prints, or from the GitHub API (owner.id, id of the repository).')
+param githubRepo string = 'DamirMilk@53854703/Aktabya@1499219965'
+
 // The site. Free plan: global CDN, HTTPS, 2 custom domains, 250 MB of files (the audio is not in there).
 resource site 'Microsoft.Web/staticSites@2023-12-01' = {
   name: '${name}-site'
@@ -20,7 +23,7 @@ resource site 'Microsoft.Web/staticSites@2023-12-01' = {
     tier: 'Free'
   }
   properties: {
-    // Deployed by azure-pipelines.yml with the deployment token, not connected to a repository here.
+    // Deployed by .github/workflows/site.yml with the deployment token, not connected to a repository here.
     allowConfigFileUpdates: true
   }
 }
@@ -39,7 +42,7 @@ resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
     accessTier: 'Hot'
     // The mp3s are public, like the site. Nothing else goes in this account.
     allowBlobPublicAccess: true
-    // The pipeline uploads with the account key, which its service connection can read.
+    // The workflow uploads with the account key, which its identity can read.
     allowSharedKeyAccess: true
     minimumTlsVersion: 'TLS1_2'
     supportsHttpsTrafficOnly: true
@@ -74,7 +77,51 @@ resource audio 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-0
   }
 }
 
+// The identity GitHub Actions logs in as: no password or key anywhere, GitHub's own token is
+// exchanged for it, and only for this repository's main branch and its pull requests.
+resource deployer 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: '${name}-github'
+  location: location
+}
+
+resource fromMain 'Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials@2023-01-31' = {
+  parent: deployer
+  name: 'main'
+  properties: {
+    issuer: 'https://token.actions.githubusercontent.com'
+    subject: 'repo:${githubRepo}:ref:refs/heads/main'
+    audiences: ['api://AzureADTokenExchange']
+  }
+}
+
+resource fromPullRequests 'Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials@2023-01-31' = {
+  parent: deployer
+  name: 'pull-requests'
+  // One federated credential at a time: Azure refuses parallel writes to the same identity.
+  dependsOn: [fromMain]
+  properties: {
+    issuer: 'https://token.actions.githubusercontent.com'
+    subject: 'repo:${githubRepo}:pull_request'
+    audiences: ['api://AzureADTokenExchange']
+  }
+}
+
+// Contributor on this resource group only: enough to read the site's deploy token and the storage key.
+var contributor = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'b24988ac-6180-42a0-ab88-20f7382dd24c')
+
+resource canDeploy 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(resourceGroup().id, deployer.id, contributor)
+  properties: {
+    roleDefinitionId: contributor
+    principalId: deployer.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
 output siteName string = site.name
 output siteUrl string = 'https://${site.properties.defaultHostname}'
 output storageAccount string = storage.name
 output audioBase string = storage.properties.primaryEndpoints.blob
+output githubClientId string = deployer.properties.clientId
+output tenantId string = tenant().tenantId
+output subscriptionId string = subscription().subscriptionId

@@ -1,8 +1,9 @@
-import { lazy, Suspense, useContext, useEffect, useMemo, type ComponentType } from 'react';
+import { lazy, Suspense, useContext, useEffect, useMemo, useRef, type ComponentType } from 'react';
 import { createPortal, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Sky } from '../kit/Sky';
 import { journey } from './journey';
+import type { Mood } from './mood';
 import { WorldContext } from './worldContext';
 import type { Stop } from './types';
 
@@ -36,6 +37,16 @@ function sceneOf(stop: Stop): ComponentType {
   return scene;
 }
 
+/** Sets a world's lights to a mood. Only needed where songs change the album's atmosphere. */
+export function lightWorld({ fill, sun }: { fill: THREE.HemisphereLight; sun: THREE.DirectionalLight }, m: Mood) {
+  fill.color.fromArray(m.zenith);
+  fill.groundColor.fromArray(m.ground);
+  fill.intensity = 1.6 * m.ambient;
+  sun.position.fromArray(m.sunDirection);
+  sun.color.fromArray(m.sunColor);
+  sun.intensity = m.intensity;
+}
+
 /** One release: its own scene, camera, sky, light and fog. Nothing leaks into the next one. */
 export function World({ stop, index }: { stop: Stop; index: number }) {
   const { atmosphere } = stop;
@@ -48,20 +59,24 @@ export function World({ stop, index }: { stop: Stop; index: number }) {
     return { scene: s, camera: new THREE.PerspectiveCamera(55, 1, 0.3, 6000) };
   }, []);
 
+  const fill = useRef<THREE.HemisphereLight>(null!);
+  const sun = useRef<THREE.DirectionalLight>(null!);
   useEffect(() => {
-    journey.worlds.set(index, { scene, camera, stop });
+    journey.worlds.set(index, { scene, camera, stop, fill: fill.current, sun: sun.current });
     return () => void journey.worlds.delete(index);
   }, [index, scene, camera, stop]);
 
-  const context = useMemo(() => ({ index, atmosphere }), [index, atmosphere]);
+  const context = useMemo(() => ({ index }), [index]);
 
   return createPortal(
     <WorldContext.Provider value={context}>
       <Sky />
       <hemisphereLight
+        ref={fill}
         args={[atmosphere.sky.zenith, atmosphere.sky.ground ?? atmosphere.sky.horizon, 1.6 * (atmosphere.ambient ?? 1)]}
       />
       <directionalLight
+        ref={sun}
         position={atmosphere.sun.direction}
         color={atmosphere.sun.color}
         intensity={atmosphere.sun.intensity ?? 2}

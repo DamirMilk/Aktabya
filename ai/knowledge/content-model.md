@@ -17,11 +17,18 @@ public/audio/foggy-valley/01-first-light.mp3
 
 ## Album (`Release` in `src/engine/types.ts`)
 
-Texts (`title`, `type` single|ep|lp, `date`, `tagline`, `links`), looks (`ink`, `align`, `lettering`, `atmosphere`), `arrival` transition, `pace`, `sound.ambience`, `scene`, and the camera's way through: `arrive: View[]` and `leave: View[]`, each at least one view.
+Texts (`title`, `type` single|ep|lp, `date`, `tagline`, `links`), looks (`ink`, `align`, `lettering`, `atmosphere`), `arrival` transition, `pace`, `glide`, `sound.ambience`, `scene`, and the camera's way through: `arrive: View[]` and `leave: View[]`, each at least one view.
+
+- `pace` scales all of the world's scrolling: 1 normal, below 1 less, above 1 more. Foggy Valley uses 0.85, because twelve songs and 23 `via` points made 36 screens.
+- `glide: 'steady'` spreads the camera's glide during a song evenly in metres (turning counts as distance), for worlds whose stops are far apart and unevenly spaced. Without it the glide is even along the path, which is fine for short worlds.
+- `atmosphere.fog.base` is the height where the fog is at full `density`; it thins with `height` above it and thickens below. Default 0. Worlds that climb move it up per song (see Song).
 
 ## Song (`Song`)
 
-`title`, `date`, `tagline`, `links`, `audio` (path under `public/`), `length` (`'3:42'`; only used while the mp3 cannot tell, default 3:30), `view` (where the camera stops), `via` (views passed on the way from the stop before).
+`title`, `date`, `tagline`, `links`, `audio` (path under `public/`), `length` (`'3:42'`; only used while the mp3 cannot tell, default 3:30), `view` (where the camera stops), `via` (views passed on the way from the stop before), `atmosphere`, `ink`.
+
+- `atmosphere` changes the album's light and air at this song, only what it names (`{ fog: { base: 145 }, sun: { color: '#efc4a0' } }`). It blends with the stops around it as the camera moves, so neighbouring songs should not differ wildly. Use it to keep the fog with a camera that climbs, and to move the light along an album (Foggy Valley goes from morning to dusk to cold blue to a low sun above the clouds).
+- `ink` is the text colour at this song, where the album's would not read against the place: light ink for a dark song. Check the contrast behind the title (at least 4.5 to 1); in Foggy Valley the woods, the chapel and the gorge need it.
 
 - A song with a future `date` shows "Out <date>" and its audio does not play.
 - A song without `view` is placed on the straight line between the stops around it, evenly spaced (`fillViews` in `layout.ts`). Fine to start with; straight lines can pass through hills, so place it properly before release.
@@ -32,8 +39,23 @@ Per world, in screens of scroll, times `pace`: album title 1.25, then for each s
 
 - Adding a song makes its world longer and does not move the stops before it. Links to songs stay valid.
 - Text shows only while the camera is at the album title or at a song; nothing shows while travelling.
-- At a stop the camera creeps 5% (at most 5 m) towards its target, so it is never dead still. While the song plays (with sound off or without an mp3, on a clock of its length) it also glides on towards the next song's `view`, arriving as the song ends; so a song's `view` is where the previous song's glide ends too. See `ai/knowledge/engine.md`.
+- At a stop the camera creeps 5% (at most 5 m) towards its target, so it is never dead still. While the song plays (with sound off or without an mp3, on a clock of its length) it also glides on towards the next song's `view`, setting off and arriving gently, and reaches it as the song ends; so a song's `view` is where the previous song's glide ends too. See Glide in `ai/knowledge/engine.md`.
 
 ## Placing a view
 
-`npm run dev`, open the song (`/#album/song`), press F to fly (WASD, Q/E, Shift, drag), K copies `{ position, target, fov: 55 }` to the clipboard. Paste as the song's `view`, or into `arrive`/`leave`. Keep the camera path clear of trees: scenes keep a free corridor (see each `Scene.tsx`, e.g. `Math.abs(x - 4) < 16` in foggy-valley).
+`npm run dev`, open the song (`/#album/song`), press F to fly (WASD, Q/E, Shift, drag), K copies `{ position, target, fov: 55 }` to the clipboard. Paste as the song's `view`, or into `arrive`/`leave`.
+
+Keep the camera's way clear. Small worlds keep a free corridor in their `Scene.tsx`. Big ones derive it from the songs' views: Foggy Valley's `corridor.ts` (`toCamera(x, z)`, metres to the camera's way) keeps trees, stones and sheep off it, and moves with any view that is moved. Its tests check the whole way stays 2 m above the ground (`terrain.ts`) and the water, and 1 m from every model placed in `places.ts`; a view or `via` that cuts through a hill or a wall fails `npm test` with the place and the song.
+
+## A big world (Foggy Valley as the example)
+
+```
+src/releases/foggy-valley/
+  terrain.ts    the height function for the whole world, pure (no Three.js), so tests can use it
+  places.ts     where each model stands: position, turn, scale; level ground under buildings (PADS)
+  corridor.ts   the camera's way, from the songs' views
+  Scene.tsx     ground in 400 m chunks, water, forest, one Zone per stop
+  zones/        one file per stop: Bridge.tsx, Mill.tsx, Meadow.tsx, ...
+```
+
+A new stop is a song (`add-song`), a `view` and `via`, a zone file, and a line in `PLACES` in `Scene.tsx` with its centre and reach.

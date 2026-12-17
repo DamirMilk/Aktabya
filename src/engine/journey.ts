@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react';
 import type * as THREE from 'three';
-import { checkShots } from './cameraPath';
+import { checkShots, eased, sampleCamera, steady } from './cameraPath';
 import { atOf, focusOf, glideEnd, layoutOf, shotsOf, songLevel, type Layout } from './layout';
-import { boundaries, clamp, locate, progressOf, type RouteState } from './route';
-import type { Shot, Stop } from './types';
+import { moodAt, moodKeys, type Mood, type MoodKey } from './mood';
+import { boundaries, locate, progressOf, stepFrom, type Mark, type RouteState } from './route';
+import type { Shot, Stop, Vec3 } from './types';
 
 /**
  * Where the visitor is. Changes every frame, so it lives outside React;
@@ -14,6 +15,8 @@ export interface LiveWorld {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   stop: Stop;
+  fill: THREE.HemisphereLight;
+  sun: THREE.DirectionalLight;
 }
 
 interface Published {
@@ -27,6 +30,8 @@ interface Published {
   entered: boolean;
   /** Stop being left during a jump, so it stays loaded. */
   leaving: number | null;
+  /** The visitor paused: the song and the camera's glide hold. */
+  paused: boolean;
 }
 
 const JUMP_SECONDS = 2.2;
@@ -46,13 +51,18 @@ class Journey {
   stops: Stop[] = [];
   layouts: Layout[] = [];
   shots: Shot[][] = [];
+  moods: MoodKey[][] = [];
   bounds: number[] = [0];
   worlds = new Map<number, LiveWorld>();
 
   route: RouteState = { from: 0, to: 0, mix: 0, active: 0 };
   /** Smoothed scroll, in screens, measured at the middle of the viewport. */
   centre = 0.5;
+  /** Where `centre` is going: the scroll itself, not smoothed. */
+  private heading = 0.5;
   pointer = { x: 0, y: 0, sx: 0, sy: 0 };
+  /** Where the visitor turned the camera's head by dragging, in radians. It drifts back when let go. */
+  look = { yaw: 0, pitch: 0, held: false };
   /** 1 behind the entry screen, 0 after it. */
   defocus = 1;
   time = 0;
@@ -70,12 +80,21 @@ class Journey {
   private glideWorld = 0;
   private playing: Playback | null = null;
   /** Song position when the camera arrived at the song, so the glide covers what is left of it. */
-  private baseline: { song: number; time: number } | null = null;
+  private baseline: { song: number; time: number; way: (t: number) => number; floor: number } | null = null;
   /** After a song ended: keep the camera where it got to until the scroll catches up. */
   private hold: { index: number; at: number } | null = null;
+  /**
+   * The scroll's place last frame while the songs lead the camera. They lead from the moment one
+   * plays until the visitor scrolls by hand; until then, the page moving underneath (the next song
+   * scrolled into place) must not move the camera.
+   */
+  private led: number | null = null;
+  /** When the visitor last scrolled by hand, and the scroll's place last frame. */
+  private handAt = -Infinity;
+  private lastScroll: number | null = null;
   /** Scroll events before this time come from goTo, not from the visitor. */
   private quietUntil = 0;
-  private published: Published = { active: 0, album: true, song: null, settled: true, entered: false, leaving: null };
+  private published: Published = { active: 0, album: true, song: null, settled: true, entered: false, leaving: null, paused: false };
   private listeners = new Set<() => void>();
 
   get reducedMotion() {
@@ -90,6 +109,7 @@ class Journey {
       checkShots(stop.slug, shots);
       return shots;
     });
+    this.moods = stops.map((stop, i) => moodKeys(stop, this.layouts[i], i === 0, i === stops.length - 1));
     this.bounds = boundaries(this.layouts.map((l) => l.length));
   }
 
@@ -105,11 +125,16 @@ class Journey {
   update(dt: number) {
     this.time += dt;
     const ease = (rate: number) => 1 - Math.exp(-dt * rate);
-    this.centre += (this.scrollCentre() - this.centre) * (this.reducedMotion ? 1 : ease(5));
+    this.heading = this.scrollCentre();
+    this.centre += (this.heading - this.centre) * (this.reducedMotion ? 1 : ease(5));
 
     const p = this.pointer;
     p.sx += (p.x - p.sx) * ease(2.5);
     p.sy += (p.y - p.sy) * ease(2.5);
+    if (!this.look.held) {
+      this.look.yaw -= this.look.yaw * ease(0.6);
+      this.look.pitch -= this.look.pitch * ease(0.6);
+    }
     this.defocus += ((this.published.entered ? 0 : 1) - this.defocus) * ease(1.6);
 
     // A jump waits for its destination to be built. Without 3D there are no worlds to wait for.
@@ -130,6 +155,7 @@ class Journey {
     const focus = settled ? focusOf(this.layouts[active], this.centre - this.bounds[active]) : { album: false, song: null };
     this.publish({ active, settled, ...focus, leaving: this.jump ? this.jump.from : null });
     this.updateGlide(dt, settled, focus.song);
+    this.updateRide(dt);
   }
 
   private updateGlide(dt: number, settled: boolean, song: number | null) {
@@ -137,30 +163,62 @@ class Journey {
     if (settled && index !== this.glideWorld) {
       this.glideWorld = index;
       this.glide = 0;
+      this.led = null;
+      this.lastScroll = null;
     }
     const layout = this.layouts[index];
     const first = index === 0;
     const last = index === this.stops.length - 1;
     const scroll = this.progress(index);
-    let target = 0;
+    const moved = this.lastScroll === null ? 0 : scroll - this.lastScroll;
+    this.lastScroll = scroll;
 
+    // Scrolling by hand: the visitor leads. Forwards, the camera waits until the scroll catches up with
+    // it; backwards, it comes along. It never drifts on its own while a hand is on the wheel.
+    if (performance.now() - this.handAt < 400) {
+      if (moved > 0) this.glide = Math.max(0, this.glide - moved);
+      this.baseline = null;
+      this.led = null;
+      return;
+    }
+
+    // While the songs lead, the camera is scroll + glide. When the page moves underneath (a song ended
+    // and the next one is scrolled into place), the glide gives up what the scroll gains, so the camera
+    // does not lurch ahead and fall back while the two catch up with each other.
+    if (this.led !== null) this.glide -= scroll - this.led;
+
+    let target: number | null = null;
     const p = this.playing;
     if (!settled || song === null || !p || p.index !== index || p.song !== song) this.baseline = null;
     else if (!this.reducedMotion && Number.isFinite(p.duration) && p.duration > 0) {
-      if (!this.baseline || this.baseline.song !== song) this.baseline = { song, time: p.current };
+      if (!this.baseline || this.baseline.song !== song) {
+        // From where the camera is, which after scrolling by hand can be partway to the next stop.
+        const from = Math.max(atOf(layout, layout.songs[song].start, first, last), scroll + this.glide);
+        const to = atOf(layout, glideEnd(layout, song), first, last);
+        const way =
+          this.stops[index].glide === 'steady' ? steady(this.shots[index], from, to) : (t: number) => from + (to - from) * t;
+        // Never behind where the camera is now: after scrolling by hand that is the scroll itself.
+        this.baseline = { song, time: p.current, way, floor: Math.min(0, this.glide) };
+      }
       const left = p.duration - this.baseline.time;
-      const t = left > 1 ? clamp((p.current - this.baseline.time) / left) : 0;
-      const from = atOf(layout, layout.songs[song].start, first, last);
-      const to = atOf(layout, glideEnd(layout, song), first, last);
-      target = Math.max(0, from + (to - from) * t - scroll);
+      const t = left > 1 ? eased(p.current - this.baseline.time, left) : 0;
+      target = Math.max(this.baseline.floor, this.baseline.way(t) - scroll);
     }
 
     if (this.hold && (!settled || this.hold.index !== index || scroll >= this.hold.at)) this.hold = null;
-    if (this.hold) target = Math.max(target, this.hold.at - scroll);
+    if (this.hold) target = Math.max(target ?? -Infinity, this.hold.at - scroll);
 
-    // Catch up quickly, fall back gently.
-    const rate = target > this.glide ? 2 : 0.8;
-    this.glide += (target - this.glide) * (1 - Math.exp(-dt * rate));
+    if (target !== null && this.led !== null) {
+      // The songs lead: follow them exactly. The ride (updateRide) smooths what the camera does.
+      this.glide = target;
+    } else {
+      // Between one song letting go and the next taking over, hold still. After scrolling by hand,
+      // drift back to the scroll: quickly forwards, gently backwards.
+      const goal = target ?? (this.led !== null ? this.glide : 0);
+      const rate = goal > this.glide ? 2 : 0.8;
+      this.glide += (goal - this.glide) * (1 - Math.exp(-dt * rate));
+    }
+    if (this.baseline || this.hold || this.led !== null) this.led = scroll;
   }
 
   /**
@@ -178,7 +236,55 @@ class Journey {
 
   /** Where the camera of world `index` is on its path: the scroll, plus the glide while a song plays. */
   cameraAt(index: number) {
+    if (index === this.glideWorld && this.ride) return this.ride.at;
     return this.progress(index) + (index === this.glideWorld ? this.glide : 0);
+  }
+
+  /**
+   * The camera's place on its path follows where scroll and glide put it through a stiff spring, so
+   * that a jump in either (a song's place on the page, a click on the timeline) is never a jump of
+   * the camera. Stiff, because it works in path units, and a path unit is far more metres between
+   * stops than at one: a soft spring would turn that into a jerk in speed.
+   */
+  private ride: { index: number; at: number; speed: number } | null = null;
+
+  private updateRide(dt: number) {
+    const index = this.glideWorld;
+    const goal = this.progress(index) + this.glide;
+    if (!this.ride || this.ride.index !== index || this.jump || this.reducedMotion) {
+      this.ride = { index, at: goal, speed: 0 };
+      return;
+    }
+    const r = this.ride;
+    // Stiff: the glide itself eases in and out in metres (`eased`), so this only catches jumps.
+    const w = 10;
+    // A critically damped spring, in small steps so a slow frame cannot make it overshoot.
+    for (let left = dt; left > 0; left -= 1 / 120) {
+      const h = Math.min(left, 1 / 120);
+      r.speed += (w * w * (goal - r.at) - 2 * w * r.speed) * h;
+      r.at += r.speed * h;
+    }
+  }
+
+  /** `cameraAt`, except for the side of a self-jump the camera is leaving from. */
+  cameraAtSide(index: number, side: 'from' | 'to' | null) {
+    return this.selfJump && side === 'from' ? this.selfJump.at : this.cameraAt(index);
+  }
+
+  /** Light and air at a point on a world's way. */
+  moodAt(index: number, at: number): Mood {
+    return moodAt(this.moods[index], at);
+  }
+
+  /**
+   * Every place world `index` is seen from now, plus the place a scroll or jump is taking the camera
+   * to, so a Zone there starts building before the camera arrives.
+   */
+  eyes(index: number): Vec3[] {
+    const ats = [this.cameraAt(index)];
+    if (this.selfJump) ats.push(this.selfJump.at);
+    if (this.selfJump || index !== this.jump?.from) ats.push(progressOf(this.bounds, index, this.heading));
+    return ats.map((at) => sampleCamera(this.shots[index], at).position);
   }
 
   /** The song the camera stands at, for the sound. */
@@ -198,8 +304,10 @@ class Journey {
     const layout = this.layouts[index];
     const hold = { index, at: atOf(layout, glideEnd(layout, song), index === 0, index === this.stops.length - 1) };
     if (song + 1 < layout.songs.length) {
-      this.hold = hold;
+      // The camera is already at the next stop: the page follows, the camera stays where it is.
+      const { glide, led } = this;
       this.goTo(index, song + 1);
+      Object.assign(this, { glide, led, hold });
     } else if (this.repeat) {
       // Back to the first song through a transition, like arriving from another album.
       this.goTo(index, 0, false, true);
@@ -221,6 +329,8 @@ class Journey {
     if (performance.now() < this.quietUntil) return;
     this.hold = null;
     this.baseline = null;
+    this.led = null;
+    this.handAt = performance.now();
   }
 
   progress(index: number) {
@@ -259,18 +369,55 @@ class Journey {
     const centre = this.centreOf(index, song);
     const max = document.documentElement.scrollHeight - innerHeight;
     this.quietUntil = performance.now() + 200;
+    // The visitor asked to go there: the camera goes, songs no longer lead it until one plays.
+    this.glide = 0;
+    this.led = null;
+    this.baseline = null;
+    this.hold = null;
+    this.heading = centre;
     scrollTo({ top: ((centre - 0.5) / (this.total - 1)) * max, behavior: 'instant' });
     if (index === from && !instant && !transition) return;
     this.centre = centre;
     if (instant) return;
     this.jump = { from, to: index, at, t: 0 };
     this.glide = 0;
+    this.led = null;
     this.hold = null;
     this.publish({ leaving: from, active: index, settled: false, album: false, song: null });
   }
 
   enter() {
     this.publish({ entered: true });
+  }
+
+  get paused() {
+    return this.published.paused;
+  }
+
+  set paused(paused: boolean) {
+    this.publish({ paused });
+  }
+
+  /** Every album title and song on the site, in order. */
+  private get marks(): Mark[] {
+    return this.stops.flatMap((stop, index) => [
+      { index, song: null, at: this.centreOf(index) },
+      ...stop.songs.map((_, song) => ({ index, song, at: this.centreOf(index, song) })),
+    ]);
+  }
+
+  /** Go to the next (1) or previous (-1) album title or song, from where the camera is now. */
+  step(dir: 1 | -1) {
+    // While a song plays the camera glides ahead of the scroll: back means before the song, not to its start.
+    const from = dir > 0 ? Math.max(this.playhead, this.centre) : Math.min(this.playhead, this.centre);
+    const to = stepFrom(this.marks, from, dir);
+    if (to) this.goTo(to.index, to.song);
+  }
+
+  /** Start an album from its first song. */
+  playAlbum(index: number) {
+    this.paused = false;
+    if (this.stops[index].songs.length > 0) this.goTo(index, 0);
   }
 
   private publish(next: Partial<Published>) {

@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${DAMIRMILK_GITHUB_PAT}"
+      }
+    },
+    "elevenlabs": {
+      "type": "http",
+      "url": "https://api.elevenlabs.io/v1/mcp"
+    },
+    "meshy": {
+      "type": "http",
+      "url": "https://mcp.meshy.ai/mcp"
+    }
+  }
+}

@@ -1,0 +1,119 @@
+# Publishes AKTABYA: tests, build, new songs up to Blob Storage, site out to Static Web Apps.
+#   push to main   -> the main site (a free practice deployment, see ai/knowledge/azure.md)
+#   pull request   -> a preview site of its own, its address commented on the pull request, gone when it closes
+# Logs in to Azure with the identity from infra/main.bicep (OIDC, no stored keys). One-time setup: infra/README.md
+
+name: Site
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+  id-token: write # Azure login
+  pull-requests: write # the preview's address, as a comment
+
+concurrency:
+  group: site-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  RESOURCE_GROUP: rg-aktabya
+  STATIC_WEB_APP: aktabya-site
+
+jobs:
+  test:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  deploy:
+    needs: test
+    # Pull requests from forks get no Azure login, so they are tested but not previewed.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Looked up at run time, so nothing has to be copied into this file or kept as a secret.
+      - name: Find storage and deploy token
+        run: |
+          set -euo pipefail
+          storage=$(az storage account list -g "$RESOURCE_GROUP" --query "[?starts_with(name, 'aktabyaaudio')].name | [0]" -o tsv)
+          token=$(az staticwebapp secrets list -n "$STATIC_WEB_APP" -g "$RESOURCE_GROUP" --query properties.apiKey -o tsv)
+          echo "::add-mask::$token"
+          echo "STORAGE=$storage" >> "$GITHUB_ENV"
+          echo "SWA_TOKEN=$token" >> "$GITHUB_ENV"
+
+      # The site asks storage for the songs, so the build needs to know where storage is.
+      - name: Build
+        run: |
+          npm run build
+          rm -rf dist/audio
+        env:
+          VITE_AUDIO_BASE: https://${{ env.STORAGE }}.blob.core.windows.net
+
+      # Only from main: a pull request is not released. Songs go up before the site, so a song page
+      # never points at audio that is not there yet. Only new or changed files; nothing is deleted.
+      - name: Upload songs
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          if find public/audio -type f -name '*.mp3' 2>/dev/null | grep -q .; then
+            az storage blob sync --account-name "$STORAGE" --auth-mode key \
+              --container audio --source public/audio --delete-destination false
+          else
+            echo "No mp3s in public/audio yet."
+          fi
+
+      - name: Publish
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ env.SWA_TOKEN }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: upload
+          app_location: dist
+          output_location: ''
+          skip_app_build: true
+          skip_api_build: true
+
+  close-preview:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Find deploy token
+        run: |
+          token=$(az staticwebapp secrets list -n "$STATIC_WEB_APP" -g "$RESOURCE_GROUP" --query properties.apiKey -o tsv)
+          echo "::add-mask::$token"
+          echo "SWA_TOKEN=$token" >> "$GITHUB_ENV"
+      - uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ env.SWA_TOKEN }}
+          action: close
+          app_location: dist

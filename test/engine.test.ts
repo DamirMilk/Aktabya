@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { arrivalOf, boundaries, locate, progressOf } from '../src/engine/route.ts';
-import { checkShots, sampleCamera } from '../src/engine/cameraPath.ts';
+import { checkShots, sampleCamera, steady } from '../src/engine/cameraPath.ts';
 import type { Shot } from '../src/engine/types.ts';
 
 const b = boundaries([3, 3, 4]);
@@ -143,4 +143,58 @@ test('while a song plays the camera glides to the next song, and after the last 
     const tail = glideEnd(l, 2);
     assert.ok(tail > l.songs[2].end && tail < l.length - 0.5);
   }
+});
+
+test('a steady glide covers the same distance in every part of the song', () => {
+  const l = layoutOf(album);
+  const shots = shotsOf(album, l, false, false);
+  const from = atOf(l, l.songs[0].start, false, false);
+  const to = atOf(l, glideEnd(l, 0), false, false);
+  const way = steady(shots, from, to);
+  assert.ok(Math.abs(way(0) - from) < 1e-9 && Math.abs(way(1) - to) < 1e-9);
+  const z = (t: number) => sampleCamera(shots, way(t)).position[2];
+  const whole = Math.abs(z(1) - z(0));
+  for (let i = 0; i < 10; i++) {
+    const part = Math.abs(z((i + 1) / 10) - z(i / 10)) / whole;
+    assert.ok(part > 0.07 && part < 0.13, `part ${i + 1} of 10 covers ${(part * 100).toFixed(1)}% of the way`);
+  }
+});
+
+test('the arrows step through every album title and song, from wherever the camera is', async () => {
+  const { stepFrom } = await import('../src/engine/route.ts');
+  const marks = [
+    { index: 0, song: null, at: 0.5 },
+    { index: 0, song: 0, at: 2.1 },
+    { index: 0, song: 1, at: 4.1 },
+    { index: 1, song: null, at: 6.5 },
+  ];
+  // Standing at a song, or a little past it as the camera creeps on.
+  assert.equal(stepFrom(marks, 2.1, 1)?.song, 1);
+  assert.equal(stepFrom(marks, 2.3, -1)?.song, null);
+  assert.equal(stepFrom(marks, 4.2, 1)?.index, 1);
+  // Halfway between two songs: forwards to the next, back to the one just left.
+  assert.equal(stepFrom(marks, 3.1, 1)?.song, 1);
+  assert.equal(stepFrom(marks, 3.1, -1)?.song, 0);
+  // Nothing before the first or after the last.
+  assert.equal(stepFrom(marks, 0.5, -1), null);
+  assert.equal(stepFrom(marks, 6.5, 1), null);
+});
+
+test('a song glide sets off and arrives gently, and covers the whole way', async () => {
+  const { eased } = await import('../src/engine/cameraPath.ts');
+  assert.equal(eased(0, 240), 0);
+  assert.equal(eased(240, 240), 1);
+  // No jump in speed anywhere: compare the step at the very start and end with a steady one.
+  const step = (t: number) => eased(t + 0.1, 240) - eased(t, 240);
+  assert.ok(step(0) < step(120) / 20, 'starts from rest');
+  assert.ok(step(239.9) < step(120) / 20, 'comes to rest');
+  // Speed never falls back in the middle and the whole way is covered once.
+  let last = 0;
+  for (let t = 0; t <= 240; t += 0.5) {
+    const f = eased(t, 240);
+    assert.ok(f >= last - 1e-12 && f <= 1 + 1e-12);
+    last = f;
+  }
+  // Short songs ease for a quarter of their length at most.
+  assert.ok(Math.abs(eased(10, 20) - 0.5) < 1e-9);
 });

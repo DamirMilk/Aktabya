@@ -25,6 +25,10 @@ function createHull(): THREE.BufferGeometry {
       index.push(k, k + 1, k + row, k + 1, k + row + 1, k + row);
     }
   }
+  // Close both ends: a flat transom at the stern, a narrow board at the bow.
+  for (const end of [0, along * row]) {
+    for (let j = 1; j < around - 1; j++) index.push(end, end + j, end + j + 1);
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
   g.setIndex(index);

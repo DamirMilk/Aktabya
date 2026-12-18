@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useMemo } from 'react';
 import { useLoader } from '@react-three/fiber';
+import { useWorldFrame } from '../engine/World';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -7,6 +8,7 @@ import { atmosphereFor } from '../engine/atmosphere';
 import { fetchedModel } from '../engine/modelFiles';
 import { bake } from './bake';
 import { Scatter, type Spot } from './Scatter';
+import { animated, Choreography, vatTexture, type VatMeta } from './vat';
 
 /**
  * Models from public/models, made by `npm run optimize-model` (see ai/skills/meshy-model).
@@ -133,6 +135,11 @@ interface ScatterProps {
   color?: string | string[];
   /** An animal that grazes with its head down and looks up when the camera comes near. */
   graze?: Graze;
+  /**
+   * Animals that move: clips baked next to the model by `npm run bake-vat` (`<name>.vat.json` and
+   * `.vat.bin`), each animal playing one after another, picked at random by these weights.
+   */
+  animate?: { clips: Record<string, number>; seed?: number };
 }
 
 export interface Graze {
@@ -208,11 +215,48 @@ function LoadedScatter({ url, spots, color, graze }: ScatterProps) {
   );
 }
 
+function AnimatedScatter({ url, spots, animate }: ScatterProps & { animate: NonNullable<ScatterProps['animate']> }) {
+  const gltf = useModel(url);
+  const base = url.replace(/\.glb$/, '.vat');
+  const meta = useLoader(THREE.FileLoader, `${base}.json`, (l) => void l.setResponseType('json')) as unknown as VatMeta;
+  const bin = useLoader(THREE.FileLoader, `${base}.bin`, (l) => void l.setResponseType('arraybuffer')) as unknown as ArrayBuffer;
+  const texture = useMemo(() => vatTexture(bin, meta), [bin, meta]);
+  const herd = useMemo(() => new Choreography(spots.length, meta, animate.clips, animate.seed), [spots.length, meta, animate]);
+  const play = useMemo(() => new THREE.InstancedBufferAttribute(herd.play, 4).setUsage(THREE.DynamicDrawUsage), [herd]);
+  const parts = useMemo(() => {
+    gltf.scene.updateMatrixWorld(true);
+    const list: { geometry: THREE.BufferGeometry; material: THREE.Material }[] = [];
+    gltf.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+      const geometry = bake(mesh.geometry, mesh.matrixWorld);
+      if (!geometry.getAttribute('_vatindex')) throw new Error(`${url} has no _VATINDEX: make it with npm run bake-vat`);
+      geometry.setAttribute('aPlay', play);
+      list.push({ geometry, material: animated(material, texture) });
+    });
+    return list;
+  }, [gltf, texture, play, url]);
+  useEffect(() => () => parts.forEach((p) => (p.geometry.dispose(), p.material.dispose())), [parts]);
+  useEffect(() => () => texture.dispose(), [texture]);
+  useWorldFrame(({ dt }) => {
+    herd.update(dt);
+    play.needsUpdate = true;
+  });
+  return (
+    <>
+      {parts.map(({ geometry, material }, i) => (
+        <Scatter key={i} spots={spots} geometry={geometry}>
+          <primitive object={material} attach="material" />
+        </Scatter>
+      ))}
+    </>
+  );
+}
+
 /** Many copies of one model (a herd, a row of stones) in one draw call per part. */
 export function ModelScatter(props: ScatterProps) {
   return (
-    <Suspense fallback={null}>
-      <LoadedScatter {...props} />
-    </Suspense>
+    <Suspense fallback={null}>{props.animate ? <AnimatedScatter {...props} animate={props.animate} /> : <LoadedScatter {...props} />}</Suspense>
   );
 }

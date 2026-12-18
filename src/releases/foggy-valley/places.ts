@@ -19,7 +19,8 @@ const BOTTOM = {
   hut: -0.615,
   cabin: -0.777,
   chapel: -0.679,
-  sheep: -0.677,
+  sheep: -0.832,
+  sheepStill: -0.677,
 };
 
 /** A model whose bottom stands at `floor`. */
@@ -48,6 +49,8 @@ export const WHEEL = { url: '/models/mill-wheel.glb', position: [23.4, 2.3, -587
 
 export const SHEEP_SCALE = 0.72;
 export const SHEEP_LIFT = -BOTTOM.sheep * SHEEP_SCALE;
+/** The first sheep, grazing head down, which stands still among the moving ones. */
+export const STILL_LIFT = -BOTTOM.sheepStill * SHEEP_SCALE;
 
 export const HUT = standing('/models/shepherds-hut.glb', BOTTOM.hut, 56, 3.2, -918, 2.5, [3.3, 3.3, 3.3]);
 

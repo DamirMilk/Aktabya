@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type * as THREE from 'three';
 import { checkShots, sampleCamera, steady } from './cameraPath';
-import { atOf, centred, focusOf, glideEnd, layoutOf, shotsOf, songLevel, type Layout } from './layout';
+import { atOf, centred, focusOf, glideEnd, layoutOf, shotsOf, type Layout } from './layout';
 import { moodAt, moodKeys, type Mood, type MoodKey } from './mood';
 import { boundaries, locate, progressOf, stepFrom, type Mark, type RouteState } from './route';
 import { barAt, fromBar, knotsOf, type Knot } from './timeline';
@@ -181,15 +181,52 @@ class Journey {
     return this.bounds[this.bounds.length - 1];
   }
 
-  private scrollCentre() {
-    const max = document.documentElement.scrollHeight - innerHeight;
-    return 0.5 + (max > 0 ? scrollY / max : 0) * (this.total - 1);
+  /**
+   * The page size and scroll `heading` was last read from, in pixels. null: read it afresh. `height`
+   * -1: the page collapsed (a window with no height), so put the scroll back when it returns.
+   */
+  private read: { y: number; height: number; view: number } | null = null;
+
+  /**
+   * The visitor's place is `heading`, in screens; the scroll in pixels only stands for it. The page is
+   * as tall as its screens (`svh`), so when its height changes (the window resized, restored or zoomed,
+   * or `reset` put other releases on it) the same pixels are another place: keep the place and move
+   * the scroll, instead of reading a new place from the old pixels. Only the page's height counts,
+   * not the window's: a phone's address bar coming and going changes the window, not `svh`, and the
+   * visitor is scrolling then.
+   */
+  private readScroll() {
+    const height = document.documentElement.scrollHeight;
+    const view = innerHeight;
+    const max = height - view;
+    if (max <= 0 || view <= 0) {
+      if (this.read && this.total > 1) this.read.height = -1;
+      return;
+    }
+    const r = this.read;
+    if (r && r.height !== height) {
+      this.quietUntil = performance.now() + 200;
+      const top = ((this.heading - 0.5) / (this.total - 1)) * max;
+      this.placedAt = Math.round(Math.max(0, Math.min(top, max)));
+      scrollTo({ top, behavior: 'instant' });
+      // Not read back: the scroll is whole pixels, and a window dragged larger and smaller would creep.
+      this.read = { y: scrollY, height, view };
+      return;
+    }
+    if (r && r.y === scrollY && r.view === view) return;
+    this.read = { y: scrollY, height, view };
+    this.heading = 0.5 + (scrollY / max) * (this.total - 1);
+  }
+
+  /** The window changed size: keep the visitor's place. Before the scroll events it causes, so they count as quiet. */
+  resized() {
+    this.readScroll();
   }
 
   update(dt: number) {
     this.time += dt;
     const ease = (rate: number) => 1 - Math.exp(-dt * rate);
-    this.heading = this.scrollCentre();
+    this.readScroll();
     this.centre += (this.heading - this.centre) * (this.reducedMotion ? 1 : ease(5));
 
     const p = this.pointer;
@@ -435,11 +472,6 @@ class Journey {
     const { from, to, mix } = this.route;
     if (from === to) return index === from ? 1 : 0;
     return index === from ? 1 - mix : index === to ? mix : 0;
-  }
-
-  /** How loud song `song` of world `index` is right now, before the world's own weight. */
-  songLevel(index: number, song: number) {
-    return songLevel(this.layouts[index], song, this.centre - this.bounds[index]);
   }
 
   /** Scroll position (screens, middle of the viewport) of a world's album title or one of its songs. */

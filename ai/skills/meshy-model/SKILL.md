@@ -28,12 +28,12 @@ Most of a world is code, and stays code:
 | Forests, grass, reeds, ferns: anything in hundreds | Bridges, boats, carts, a well, a statue |
 | Water, waterfalls, fog, mist, clouds, sky, light shafts | One animal model to repeat (a sheep), never a herd in one file |
 | Particles, smoke, spray, fireflies | Objects with a shape you would recognise from 20 m in fog |
-| Anything that moves or reacts (shaders, sway, turning) | |
+| Rigid moving parts and small motion (shaders, sway, turning, a head that nods) | Animals and figures whose legs or body must move: rigged and animated in Meshy (section 6) |
 | Simple shapes: cairns, stone walls, fences, logs, posts | |
 
 Rule of thumb: Meshy when the object is seen within about 40 m of a song's stop, its outline is what makes the place, and getting that outline in code would take more than a page of geometry. Otherwise code. When unsure, ask Damir instead of spending.
 
-Moving parts are separate models, each from its own picture, animated in code: the mill wheel is its own model, turned with `useWorldFrame`. Never rig or animate in Meshy.
+Rigid moving parts are separate models, each from its own picture, animated in code: the mill wheel is its own model, turned with `useWorldFrame`. Motion a shader can do stays in the shader: the herd's grazing heads (`graze` on `ModelScatter`) cost nothing per sheep. An animal or figure whose legs or body must really move is rigged and animated in Meshy, as section 6 says (Damir's decision, 2026-12-18).
 
 ## 2. Before spending
 
@@ -90,6 +90,29 @@ Damir's own photos beat any generated picture. Clean them into the format above 
 4. Keep the model's own textures; that is what they were made for. `color` (one flat colour) only for objects too far away to show a texture.
 5. Look at it from the stop's `view`. A texture nobody can see is wasted: if the object is only an outline in the fog from there, move the object or the camera closer.
 6. Add a ledger row in `ai/knowledge/models.md`, and the picture prompt under Prompts there, so the look can be made again.
+
+## 6. Rigging and animating (animals, figures)
+
+For an animal or figure whose legs or body must move: walking, grazing with a step now and then, turning, lying down. A head nod alone is cheaper in the shader (`graze`).
+
+| # | What | Tool and settings | Credits |
+| --- | --- | --- | --- |
+| 1 | The model, made by sections 3 and 4 as always, **meant for rigging from the picture on**: a figure in a T-pose; an animal standing square on all four legs, head level, every leg clear of the body and of the others all the way up, no fleece, fur or tail hanging over them. A model made for standing still usually cannot be rigged: the grazing sheep, head down, fleece over its legs, was refused (`limbs_not_separated`, 2026-12-18). Rig the **textured, reduced** model (its `texture_model` task): what gets rigged is what ships, and `rig_model` takes at most 300,000 faces | | |
+| 2 | **Check** it can be rigged, and as what | `check_rigging` on that task; its answer gives `animation_type` (`quadruped` for an animal) | 1 |
+| 3 | **Rig** it | `rig_model` with that `animation_type`. Comes with walking and running | 5 |
+| 4 | **Pick the actions**: a quadruped rig plays only quadruped actions | `list_animations` with `rig_type` `quadruped` (or `biped`); look at the previews | 0 |
+| 5 | **Animate**: one clip per call, the actions played one after another | `animate_model` with the rig task and up to 10 `action_ids` | 3 per action |
+| 6 | **Download** the rigged model and each clip | `download_model`, `glb`, to `assets-src/<name>-rigged.glb` and `assets-src/<name>-<action>.glb` | 0 |
+
+Tell Damir the actions and credits first, as in section 2 (a sheep with three actions: 1 + 5 + 9 = 15 credits).
+
+Into the site:
+- A rigged model is a skinned mesh, and a skinned mesh cannot be instanced: one draw call per animal, over the frame budget for a herd. So the clips are baked into a texture and played in the vertex shader of the instanced herd: `npm run bake-vat -- <name> 15 assets-src/<name>-<clip>.glb ...` (one file per clip, as `animate_model` gives them) writes `public/models/<name>.vat.bin` and `.vat.json` and `assets-src/<name>-vat-source.glb`; then `npm run optimize-model -- assets-src/<name>-vat-source.glb <name> --tris <budget> --texture-size 1024` makes the model, keeping each vertex's number (`_VATINDEX`). In the scene: `<ModelScatter url="/models/<name>.glb" spots={...} animate={{ clips: { graze: 3, idle: 1 } }} />`, the weights saying how often each clip is picked; every animal plays one after another at its own pace, crossfaded (`src/kit/vat.ts`). The sheep: 204 animals, 2 clips, one draw call, 977 KB of texture.
+- A few clips played whole, start to end, read as a routine the whole herd rehearsed: Damir saw it at once. `Choreography` therefore plays random stretches of each clip at a pace of their own, holds some poses for seconds, and the scene mixes in still animals of another model (the meadow: a third `sheep-still`). `test/vat.test.ts` checks the herd stays varied and never reads frames outside a clip.
+- Bake only the clips the scene plays (15 frames a second is smooth, the shader blends between frames). A clip whose last frame is not its first (Fawn-Sniff ends standing, starts with the head half down) is fine: every hand-over is a crossfade.
+- An action that walks plays on the spot (the root does not move): an animal that walks needs its place moved along with it, which the herd does not do yet.
+- A single animal close up may be a plain clone with an `AnimationMixer` instead; one is cheap, a herd is not.
+- Ledger: the rig and animation tasks and their credits go in the model's row.
 
 ## Budgets
 

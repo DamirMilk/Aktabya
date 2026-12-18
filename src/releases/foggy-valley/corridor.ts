@@ -1,5 +1,5 @@
 import { sampleCamera } from '../../engine/cameraPath';
-import { layoutOf, shotsOf } from '../../engine/layout';
+import { centred, layoutOf, shotsOf } from '../../engine/layout';
 import type { Song, View } from '../../engine/types';
 import release from './release';
 
@@ -8,7 +8,8 @@ const files = import.meta.glob<{ default: Song }>(['./songs/*.ts', '!./songs/_*'
 const songs = Object.keys(files)
   .sort()
   .map((name) => files[name].default as Song & { view: View });
-const path = { ...release, songs };
+// The same way the journey flies: every subject in the middle of its song.
+const path = centred({ ...release, songs });
 const shots = shotsOf(path, layoutOf(path), false, false);
 
 const POINTS = Array.from({ length: 900 }, (_, i) => sampleCamera(shots, i / 899).position);

@@ -19,7 +19,7 @@ Read `ai/knowledge/content-model.md` first.
 
 4. **Texts and links.** Fill `tagline` and `links` from what the user gave. A link without `href` shows as a dimmed button, which is right for "coming soon".
 
-5. **Camera stop.** Without `view` the stop sits on the straight line between its neighbours, which can cut through a hill. Place it:
+5. **Camera view.** A song's `view` is where its subject is seen best; the camera passes it in the middle of the song, and the song's checkpoint (where its title shows) is placed on the way to it by the engine (`centred`). Without `view` it sits on the straight line between its neighbours, which can cut through a hill. Place it:
    - `npm run dev`, open `/#<album>/<slug>`, look at the stop.
    - If you can drive a browser: fly with F (WASD, Q/E, drag), press K, read the copied view from the console (`[camera] {...}`), paste it as `view:`.
    - If you cannot: propose a `view` from the neighbouring songs' views and the scene's free corridor in `Scene.tsx`, then ask the user to check it with F and K.

@@ -90,6 +90,7 @@ Damir's own photos beat any generated picture. Clean them into the format above 
 4. Keep the model's own textures; that is what they were made for. `color` (one flat colour) only for objects too far away to show a texture.
 5. Look at it from the stop's `view`. A texture nobody can see is wasted: if the object is only an outline in the fog from there, move the object or the camera closer.
 6. Add a ledger row in `ai/knowledge/models.md`, and the picture prompt under Prompts there, so the look can be made again.
+7. **Label everything the batch made "Aktabya" on meshy.ai**, so Damir can filter for it (filter, My Labels): every picture, shape, texture, rig and clip, the failed tries too. The Meshy tools take no label, so it is done in the website: on each card, the `...` menu, Add Label, Aktabya. Check it with the filter set to Aktabya. If a label does not stick (on 2026-12-18 the chip closed the menu and saved nothing for the rigged sheep's tasks), end the work with the list of task ids still unlabelled, so Damir can label them himself. Never put the band's name in a picture prompt to make it searchable: the picture paints what the prompt says.
 
 ## 6. Rigging and animating (animals, figures)
 
@@ -112,7 +113,7 @@ Into the site:
 - Bake only the clips the scene plays (15 frames a second is smooth, the shader blends between frames). A clip whose last frame is not its first (Fawn-Sniff ends standing, starts with the head half down) is fine: every hand-over is a crossfade.
 - An action that walks plays on the spot (the root does not move): an animal that walks needs its place moved along with it, which the herd does not do yet.
 - A single animal close up may be a plain clone with an `AnimationMixer` instead; one is cheap, a herd is not.
-- Ledger: the rig and animation tasks and their credits go in the model's row.
+- Ledger: the rig and animation tasks and their credits go in the model's row, and they get the "Aktabya" label like everything else (section 5, step 7).
 
 ## Budgets
 

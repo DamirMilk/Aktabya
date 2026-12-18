@@ -53,6 +53,10 @@ resource blobs 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = {
   parent: storage
   name: 'default'
   properties: {
+    // Requests that name no API version (a browser's <audio> never does) get this one. The default,
+    // 2009-09-19, answers byte ranges but leaves out `Accept-Ranges: bytes`, and without it Chrome
+    // treats the mp3 as unseekable: seeking on the timeline played the song from its start.
+    defaultServiceVersion: '2021-08-06'
     // The site plays audio through the Web Audio API, which only gets sound from another domain
     // when that domain allows it. Range is needed for seeking and for Safari.
     cors: {

@@ -4,7 +4,7 @@ import { checkShots, eased, gazeHold, sampleCamera, steady } from './cameraPath'
 import { atOf, focusOf, glideEnd, layoutOf, shotsOf, songLevel, type Layout } from './layout';
 import { moodAt, moodKeys, type Mood, type MoodKey } from './mood';
 import { boundaries, locate, progressOf, stepFrom, type Mark, type RouteState } from './route';
-import { barAt, knotsOf, type Knot } from './timeline';
+import { barAt, fromBar, knotsOf, type Knot } from './timeline';
 import type { Shot, Stop, Vec3 } from './types';
 
 /**
@@ -92,6 +92,13 @@ class Journey {
    * look ahead only near the end (`gazeHold`). `weight` eases, so the look never snaps.
    */
   private gazed: { index: number; target: Vec3; weight: number } = { index: 0, target: [0, 0, 0], weight: 0 };
+  /** A song sought on the timeline: its glide is laid from the song's start, as if it had played from there. */
+  private sought: { index: number; song: number } | null = null;
+  /**
+   * Counts the visitor's moves (every goTo, every scroll by hand). A seek remembers the count it was
+   * made at; any later move means the visitor went elsewhere, and the sound drops the seek.
+   */
+  moves = 0;
   /** After a song ended: keep the camera where it got to until the scroll catches up. */
   private hold: { index: number; at: number } | null = null;
   /**
@@ -105,6 +112,11 @@ class Journey {
   private lastScroll: number | null = null;
   /** Scroll events before this time come from goTo, not from the visitor. */
   private quietUntil = 0;
+  /**
+   * Where goTo put the page. Its scroll event can come late on a busy machine, after `quietUntil`;
+   * one that lands exactly here is still goTo's, not the visitor's.
+   */
+  private placedAt = -1;
   /** The last song of the last world played to its end. */
   private finished = false;
   private published: Published = {
@@ -251,13 +263,19 @@ class Journey {
     else if (!this.reducedMotion && Number.isFinite(p.duration) && p.duration > 0) {
       if (!this.baseline || this.baseline.song !== song) {
         // From where the camera is, which after scrolling by hand can be partway to the next stop.
-        const from = Math.max(atOf(layout, layout.songs[song].start, first, last), scroll + this.glide);
+        // Sought on the timeline: from the song's own start, so the camera is where it would be at the
+        // moment sought. Otherwise from where the camera is, which after scrolling by hand can be
+        // partway to the next stop.
+        const sought = this.sought?.index === index && this.sought.song === song;
+        if (sought) this.sought = null;
+        const start = atOf(layout, layout.songs[song].start, first, last);
+        const from = sought ? start : Math.max(start, scroll + this.glide);
         const to = atOf(layout, glideEnd(layout, song), first, last);
         // All the way to the next stop over the whole song, evenly in metres: a short song moves
         // faster, a long one slower, over the same way. Where it looks is the gaze's business.
         const way = steady(this.shots[index], from, to);
         // Never behind where the camera is now: after scrolling by hand that is the scroll itself.
-        this.baseline = { song, time: p.current, way, floor: Math.min(0, this.glide) };
+        this.baseline = { song, time: sought ? 0 : p.current, way, floor: sought ? 0 : Math.min(0, this.glide) };
       }
       const { way, time, floor } = this.baseline;
       const left = p.duration - time;
@@ -415,9 +433,11 @@ class Journey {
 
   /** The visitor scrolled: they lead again. */
   scrolled() {
-    if (performance.now() < this.quietUntil) return;
+    if (performance.now() < this.quietUntil || Math.abs(scrollY - this.placedAt) < 2) return;
+    this.moves++;
     this.hold = null;
     this.finished = false;
+    this.sought = null;
     this.baseline = null;
     this.led = null;
     this.handAt = performance.now();
@@ -454,7 +474,9 @@ class Journey {
    */
   goTo(index: number, song: number | null = null, instant = false, transition = false) {
     const from = this.route.active;
+    this.moves++;
     this.finished = false;
+    this.sought = null;
     // Where the camera really is, glide included, so leaving does not start with a jolt.
     const at = this.cameraAt(from);
     const centre = this.centreOf(index, song);
@@ -466,7 +488,9 @@ class Journey {
     this.baseline = null;
     this.hold = null;
     this.heading = centre;
-    scrollTo({ top: ((centre - 0.5) / (this.total - 1)) * max, behavior: 'instant' });
+    const top = ((centre - 0.5) / (this.total - 1)) * max;
+    this.placedAt = Math.round(Math.max(0, Math.min(top, max)));
+    scrollTo({ top, behavior: 'instant' });
     if (index === from && !instant && !transition) return;
     this.centre = centre;
     if (instant) {
@@ -506,6 +530,28 @@ class Journey {
       { index, song: null, at: this.centreOf(index) },
       ...stop.songs.map((_, song) => ({ index, song, at: this.centreOf(index, song) })),
     ]);
+  }
+
+  /**
+   * The timeline was clicked at `share` (0 to 1) of its width: go there, like seeking in a video. In a
+   * song's stretch that is the song, `share` of the way into it (the sound seeks the audio, see
+   * `sound.seek`); between songs, the nearest album title or song. Returns the song sought, if any.
+   */
+  seek(share: number): { index: number; song: number; share: number } | null {
+    const { at, song } = fromBar(this.knots, share);
+    if (song) {
+      this.seekSong(song.index, song.song);
+      return song;
+    }
+    const near = this.marks.reduce((a, b) => (Math.abs(b.at - at) < Math.abs(a.at - at) ? b : a));
+    this.goTo(near.index, near.song);
+    return null;
+  }
+
+  /** Go to a song to play it from a chosen moment (the sound seeks): the camera is laid from its start. */
+  seekSong(index: number, song: number) {
+    this.goTo(index, song);
+    this.sought = { index, song };
   }
 
   /** Go to the next (1) or previous (-1) album title or song, from where the camera is now. */

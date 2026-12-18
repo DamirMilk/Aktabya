@@ -26,6 +26,8 @@ export const EMPTY_SECONDS = 60;
 export interface Knot {
   at: number;
   seconds: number;
+  /** The stretch from this knot to the next is this song playing. */
+  song?: { index: number; song: number };
 }
 
 /**
@@ -44,7 +46,9 @@ export function knotsOf(
   const after = (i: number) => (worlds[i].songs.length ? GAP_SECONDS : EMPTY_SECONDS);
   worlds.forEach((world, i) => {
     knots.push({ at: centre(i), seconds: i === 0 ? 0 : after(i - 1) });
-    world.songs.forEach((_, j) => knots.push({ at: centre(i, j), seconds: j === 0 ? GAP_SECONDS : songSeconds(world.songs[j - 1]) }));
+    world.songs.forEach((_, j) =>
+      knots.push({ at: centre(i, j), seconds: j === 0 ? GAP_SECONDS : songSeconds(world.songs[j - 1]), song: { index: i, song: j } }),
+    );
     const last = world.songs.length - 1;
     if (last >= 0) knots.push({ at: glideEnd(i), seconds: songSeconds(world.songs[last]) });
   });
@@ -65,4 +69,25 @@ export function barAt(knots: Knot[], x: number): number {
     done += b.seconds;
   }
   return 1;
+}
+
+/**
+ * The other way round: a place on the bar, 0 to 1, as a place on the scroll (in screens), and, when
+ * it falls in a song's stretch, which song and how far into it (0 to 1). Clicking the timeline seeks.
+ */
+export function fromBar(knots: Knot[], share: number): { at: number; song?: { index: number; song: number; share: number } } {
+  const total = knots.reduce((sum, k) => sum + k.seconds, 0);
+  if (knots.length === 0) return { at: 0 };
+  const goal = Math.min(Math.max(share, 0), 1) * total;
+  let done = 0;
+  for (let k = 1; k < knots.length; k++) {
+    const a = knots[k - 1];
+    const b = knots[k];
+    if (b.seconds > 0 && goal <= done + b.seconds) {
+      const part = (goal - done) / b.seconds;
+      return { at: a.at + (b.at - a.at) * part, song: a.song && { ...a.song, share: part } };
+    }
+    done += b.seconds;
+  }
+  return { at: knots[knots.length - 1].at };
 }

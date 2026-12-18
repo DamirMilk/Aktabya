@@ -23,6 +23,8 @@ export interface Levels {
   songEnded(index: number, song: number): boolean;
   /** The visitor paused: songs hold where they are. */
   readonly paused: boolean;
+  /** Counts the visitor's moves; a seek made at another count is stale. */
+  readonly moves: number;
 }
 
 interface Channel {
@@ -187,12 +189,40 @@ class Sound {
 
     if (this.position?.key !== key) this.position = { key, time: audio ? audio.currentTime : 0, ended: false };
     const p = this.position;
-    if (heard) p.time = audio.currentTime;
+    const duration = audio && Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : this.durationOf(song);
+
+    // Sought on the timeline: the song plays on from that moment. With no mp3 to move (sound off, no
+    // mp3, not out yet) the clock moves; otherwise the mp3 does, as soon as it knows its length.
+    // The visitor went elsewhere since (scrolled, clicked another place): the seek is stale.
+    if (this.sought && this.sought.moves !== levels.moves) this.sought = null;
+    const seek = this.sought;
+    if (seek && seek.key === key) {
+      p.time = seek.share * duration;
+      p.ended = false;
+      const playable = this.enabled && !!song.audio && isOut(song.date);
+      if (!playable) this.sought = null;
+      else if (audio && audio.readyState >= 1 && Number.isFinite(audio.duration)) {
+        audio.currentTime = seek.share * audio.duration;
+        this.sought = null;
+      }
+    } else if (heard) p.time = audio.currentTime;
     else if (!p.ended && !levels.paused) p.time += dt;
 
-    const duration = audio && Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : this.durationOf(song);
     levels.playback({ ...focus, current: Math.min(p.time, duration), duration });
     if (!heard && !p.ended && p.time >= duration) this.finish(focus.index, focus.song, levels, audio);
+  }
+
+  /** A song to play from a chosen moment, until it is applied or the visitor moves elsewhere. */
+  private sought: { key: string; share: number; moves: number } | null = null;
+
+  /**
+   * From the timeline: play song `song` of world `index` from `share` (0 to 1) of its length. Call it
+   * right after `journey.seek`/`seekSong`, with the journey's `moves` count from then.
+   */
+  seek(index: number, song: number, share: number, moves: number) {
+    const stop = this.stops[index];
+    const target = stop?.songs[song];
+    if (target) this.sought = { key: `${stop.slug}/${target.slug}`, share, moves };
   }
 
   /** The mp3's own length if it can be read, else the song's `length`, else a typical song. */

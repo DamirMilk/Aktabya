@@ -1,6 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { journey } from '../engine/journey';
+import { sound } from '../engine/sound';
 import type { Stop } from '../engine/types';
+
+/** Play song `j` of world `i` from `share` of its length, the camera where it would be then. */
+const seekSong = (i: number, j: number, share: number) => {
+  journey.seekSong(i, j);
+  sound.seek(i, j, share, journey.moves);
+};
 
 /**
  * The discography as a playback bar: every world is a mark with its title, every song a tick, and
@@ -41,8 +48,16 @@ export function Timeline({ stops, active, song, visible }: { stops: Stop[]; acti
           style={{ left: `${at(i)}%`, width: `${at(i + 1) - at(i)}%` }}
           onClick={(e) => {
             e.preventDefault();
-            // Picking an album takes you to its first song; an album without songs to its title.
-            journey.goTo(i, s.songs.length ? 0 : null);
+            // From the keyboard (no pointer position): the album's first song, or its title if it has none.
+            if (e.detail === 0) {
+              if (s.songs.length) seekSong(i, 0, 0);
+              else journey.goTo(i);
+              return;
+            }
+            // A click is a seek, as in a video: that song, at that moment, the camera where it would be.
+            const box = e.currentTarget.parentElement!.getBoundingClientRect();
+            const sought = journey.seek((e.clientX - box.left) / box.width);
+            if (sought) sound.seek(sought.index, sought.song, sought.share, journey.moves);
           }}
         >
           <span>{s.title}</span>
@@ -58,7 +73,8 @@ export function Timeline({ stops, active, song, visible }: { stops: Stop[]; acti
             style={{ left: `${at(i, j)}%` }}
             onClick={(e) => {
               e.preventDefault();
-              journey.goTo(i, j);
+              // A song's tick: that song from its start.
+              seekSong(i, j, 0);
             }}
           >
             <span>{t.title}</span>

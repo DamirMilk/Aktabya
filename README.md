@@ -69,7 +69,7 @@ Band name, intro text, social links and the order (newest or oldest first) are i
 
 ### Camera
 
-The camera flies along `arrive` (in `release.ts`), then to every song's `view`, through the song's `via` points if it has any, and out along `leave`. The engine spaces it all out over the scroll; adding a song makes the world longer and leaves the other stops where they were. `pace` in `release.ts` makes a whole world take more or less scrolling (1 is normal, 0.85 a little less). `glide: 'steady'` makes the camera move at an even speed between stops that are far apart.
+The camera flies along `arrive` (in `release.ts`), then to every song's `view`, through the song's `via` points if it has any, and out along `leave`. The engine spaces it all out over the scroll; adding a song makes the world longer and leaves the other stops where they were. `pace` in `release.ts` makes a whole world take more or less scrolling (1 is normal, 0.85 a little less).
 
 To find good positions, run `npm run dev` and:
 
@@ -83,7 +83,7 @@ To find good positions, run `npm run dev` and:
 
 ### Sound
 
-Each song plays its own `audio` while you are at it, and neighbouring songs crossfade as you travel between them. While a song plays, the camera stays on the song's place, and only in its last seconds turns and travels on to the next song's stop, getting there as the song ends; then the next song takes over, so an album plays through on its own. This also happens with sound off or before the mp3 exists: the camera then keeps time with the song's `length` (`'3:42'`, default 3:30) instead of the mp3. Keep `length` equal to the mp3's length: the timeline draws every song as wide as it is long, and `npm test` checks the two against each other. After the last song the camera drifts part of the way out and stays, unless the visitor switched on **Repeat album** (next to the sound button, shown while sound is on): then the camera zooms back to the first song with the album's own transition and the album plays again. Scrolling yourself takes over at any moment.
+Each song plays its own `audio` while you are at it, and neighbouring songs crossfade as you travel between them. While a song plays, the camera moves on towards the next song's stop all the way through it, slower for a long song and faster for a short one, getting there as the song ends; it keeps looking at the song's subject and only turns to look ahead in the last seconds; then the next song takes over, so an album plays through on its own. This also happens with sound off or before the mp3 exists: the camera then keeps time with the song's `length` (`'3:42'`, default 3:30) instead of the mp3. Keep `length` equal to the mp3's length: the timeline draws every song as wide as it is long, and `npm test` checks the two against each other. After the last song the camera drifts part of the way out and stays, unless the visitor switched on **Repeat album** (next to the sound button, shown while sound is on): then the camera zooms back to the first song with the album's own transition and the album plays again. Scrolling yourself takes over at any moment.
 
 Picking an album on the timeline zooms straight to its first song (to its title if it has no songs yet).
 

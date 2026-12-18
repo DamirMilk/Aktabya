@@ -99,6 +99,7 @@ const createTarget = () =>
   });
 
 const look = new THREE.Vector3();
+const subject = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 
 /**
@@ -130,7 +131,10 @@ function placeCamera({ camera }: LiveWorld, index: number, aspect: number, side:
   camera.fov = clamp(THREE.MathUtils.radToDeg(2 * Math.atan(half)), 5, 125);
   camera.updateProjectionMatrix();
 
-  look.set(...shot.target);
+  // While a song plays the camera keeps its eyes on the song's subject, and turns ahead near the end.
+  const gaze = side ? null : journey.gaze(index);
+  if (gaze) look.set(...shot.target).lerp(subject.set(...gaze.target), gaze.weight);
+  else look.set(...shot.target);
   camera.position.set(...shot.position);
   camera.lookAt(look);
   if (!still) {

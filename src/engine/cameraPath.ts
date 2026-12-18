@@ -106,39 +106,20 @@ export function checkShots(slug: string, shots: Shot[]): void {
   });
 }
 
-/** How long the camera takes, at the end of a song, to turn and travel to the next song's stop, by default. */
-export const TRAVEL_SECONDS = 18;
-
-/** Metres a second on the way to the next stop: a calm drone's pace. */
-export const TRAVEL_SPEED = 12;
-
-/** Seconds for a way of `metres`, at TRAVEL_SPEED, between 8 and 30. */
-export const travelSeconds = (metres: number) => Math.min(30, Math.max(8, metres / TRAVEL_SPEED));
-
-/** Metres the camera moves between two `at`s. */
-export function wayLength(shots: Shot[], from: number, to: number, steps = 120): number {
-  let length = 0;
-  let before = sampleCamera(shots, from).position;
-  for (let i = 1; i <= steps; i++) {
-    const p = sampleCamera(shots, from + ((to - from) * i) / steps).position;
-    length += Math.hypot(p[0] - before[0], p[1] - before[1], p[2] - before[2]);
-    before = p;
-  }
-  return length;
-}
+/** Seconds at the end of a song in which the camera turns from the song's subject to where it is going. */
+export const TURN_SECONDS = 10;
 
 /**
- * While a song plays the camera stays on its subject, and only near the end sets off for the next
- * stop, arriving as the song ends. After `elapsed` of `duration` seconds: `stay` is how far through
- * the stay it is (0 to 1, the stop's slow creep), `go` how far along the way to the next stop (0 to
- * 1, eased in and out). The way takes the last `travel` seconds, at most a third of the song.
+ * How much the camera still looks at the song's subject (1) rather than where its way goes (0),
+ * after `elapsed` of `duration` seconds. It moves on all through the song, at whatever pace gets it
+ * to the next stop as the song ends, but keeps its eyes on the subject until the last TURN_SECONDS
+ * (at most a third of the song), then turns, gently, to look ahead.
  */
-export function stayThenGo(elapsed: number, duration: number, travel = TRAVEL_SECONDS): { stay: number; go: number } {
-  if (duration <= 0) return { stay: 1, go: 1 };
-  const way = Math.min(travel, duration / 3);
-  const stay = duration - way;
-  if (elapsed < stay) return { stay: Math.max(elapsed, 0) / stay, go: 0 };
-  return { stay: 1, go: eased(elapsed - stay, way, Math.min(4, way / 3)) };
+export function gazeHold(elapsed: number, duration: number, turn = TURN_SECONDS): number {
+  if (duration <= 0) return 0;
+  const span = Math.min(turn, duration / 3);
+  const t = Math.min(Math.max((elapsed - (duration - span)) / span, 0), 1);
+  return 1 - t * t * (3 - 2 * t);
 }
 
 /**

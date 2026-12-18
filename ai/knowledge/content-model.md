@@ -23,7 +23,6 @@ public/audio/foggy-valley/01-arrival.mp3
 Texts (`title`, `type` single|ep|lp, `date`, `tagline`, `links`), looks (`ink`, `align`, `lettering`, `atmosphere`), `arrival` transition, `pace`, `glide`, `sound.ambience`, `scene`, and the camera's way through: `arrive: View[]` and `leave: View[]`, each at least one view.
 
 - `pace` scales all of the world's scrolling: 1 normal, below 1 less, above 1 more. Foggy Valley uses 0.85, because twelve songs and 23 `via` points made 36 screens.
-- `glide: 'steady'` spreads the camera's glide during a song evenly in metres (turning counts as distance), for worlds whose stops are far apart and unevenly spaced. Without it the glide is even along the path, which is fine for short worlds.
 - `atmosphere.fog.base` is the height where the fog is at full `density`; it thins with `height` above it and thickens below. Default 0. Worlds that climb move it up per song (see Song).
 
 ## Song (`Song`)

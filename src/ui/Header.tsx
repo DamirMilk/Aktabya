@@ -9,12 +9,15 @@ interface Props {
   onSound: (on: boolean) => void;
   repeat: boolean;
   onRepeat: (on: boolean) => void;
+  /** Keep playing while the tab is hidden. */
+  background: boolean;
+  onBackground: (on: boolean) => void;
   /** Something is playing (or gliding on): the button pauses it. Otherwise it plays. */
   playing: boolean;
   onPlay: () => void;
 }
 
-export function Header({ band, visible, onHome, soundOn, onSound, repeat, onRepeat, playing, onPlay }: Props) {
+export function Header({ band, visible, onHome, soundOn, onSound, repeat, onRepeat, background, onBackground, playing, onPlay }: Props) {
   return (
     <header className="header" data-visible={visible} inert={!visible}>
       <button className="band" onClick={onHome} title="Releases">
@@ -33,6 +36,15 @@ export function Header({ band, visible, onHome, soundOn, onSound, repeat, onRepe
         {soundOn && (
           <button aria-pressed={repeat} onClick={() => onRepeat(!repeat)} title="Start the album over after its last song">
             Repeat<span className="wide"> album</span> {repeat ? 'on' : 'off'}
+          </button>
+        )}
+        {soundOn && (
+          <button
+            aria-pressed={background}
+            onClick={() => onBackground(!background)}
+            title={background ? 'Keeps playing in another tab. Click to pause when you leave.' : 'Pauses when you leave the tab. Click to keep playing.'}
+          >
+            <span className="wide">Play in </span>background {background ? 'on' : 'off'}
           </button>
         )}
         <button aria-pressed={soundOn} onClick={() => onSound(!soundOn)}>

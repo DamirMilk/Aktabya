@@ -5,16 +5,14 @@ import type { Ambience, SongStop, Stop } from './types';
 
 /**
  * Every world has a generated ambience, and every song its own audio. The ambience follows how much
- * of the world is on screen; a song also fades in and out around its stop, so walking from one song
- * to the next crossfades them.
+ * of the world is on screen. A song plays at full level while the visitor is at it and never fades;
+ * the ambience makes way instead, slowly fading out when a song starts and back in when it stops.
  */
 
 /** What the sound needs from the journey each frame. */
 export interface Levels {
   /** Share of the picture world `index` has: 0 hidden, 1 full. */
   weight(index: number): number;
-  /** How close the camera is to song `song` of world `index`: 0 far, 1 at it. */
-  songLevel(index: number, song: number): number;
   /** The song the visitor stands at, if any. */
   focus(): { index: number; song: number } | null;
   /** Where that song is, while it plays. */
@@ -36,20 +34,54 @@ interface Channel {
   closing?: number;
 }
 
-/** Time constant of all fades, in seconds. */
+/** Time constant of the quick fades (sound on and off, one world handing over to the next), in seconds. */
 const FADE = 0.35;
 
-/** A song this loud or more counts as heard, and the ambience is silent under it. */
-const HEARD = 0.02;
-
-/** The ambience's level against a song's: about half as loud (gain is level squared, so -6 dB). */
-const AMBIENCE = 0.7;
+/** Time constant for a song starting and stopping: only enough to keep it from clicking, not a fade. */
+const DECLICK = 0.03;
 
 /**
- * Seconds the ambience takes to fade out under a song's start and back in under its end: it starts
- * coming back this long before the song is over, so the two overlap and the ambience is back as it ends.
+ * Seconds the ambience takes to fade out when a song starts, and back in under its end: it starts
+ * coming back this long before the song is over, so it is all the way back as the song ends. When a
+ * song stops early (paused, cannot load, the visitor left it) it comes back as slowly. Eased at both ends.
  */
-const CROSSFADE = 2.5;
+const DUCK_SECONDS = 8;
+
+/**
+ * The ambience's level against a song's. Gain is level squared, so this is a gain of 0.3: about
+ * -10.5 dB, which sounds about half as loud. (0.7, -6 dB, was still too loud.)
+ */
+const AMBIENCE = Math.sqrt(0.3);
+
+/**
+ * How far the ambience's fade travels in decibels before it is cut to silence: by then it is inaudible.
+ * The ear hears decibels, so the fade is eased in decibels. Eased in amplitude instead (and gain is
+ * level squared), it sounded like a slow start and a cliff going out, and silence then a surge coming in.
+ */
+const DUCK_DB = 45;
+
+/** The longest step the song clock takes at once, in seconds: a long stall still counts, a sleeping laptop does not. */
+const MAX_STEP = 5;
+
+const BACKGROUND_KEY = 'aktabya.background';
+
+/** localStorage throws where storage is blocked; the setting then lasts only this visit. */
+const stored = {
+  get: (key: string) => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set: (key: string, value: string) => {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      /* not remembered */
+    }
+  },
+};
 
 function createNoise(ctx: AudioContext): AudioBuffer {
   const buffer = ctx.createBuffer(2, ctx.sampleRate * 6, ctx.sampleRate);
@@ -79,9 +111,40 @@ class Sound {
   private channels = new Map<string, Channel>();
   private stops: Stop[] = [];
   private suspendTimer = 0;
+  /**
+   * Keep playing while the tab is hidden (on by default), or hold everything until the visitor is back.
+   * Remembered in this browser. The frames stop in a hidden tab, so `Journey.tsx` keeps the journey
+   * and the sound going on a timer while this is on.
+   */
+  background = stored.get(BACKGROUND_KEY) !== 'off';
+
+  setBackground(on: boolean) {
+    this.background = on;
+    stored.set(BACKGROUND_KEY, on ? 'on' : 'off');
+  }
+
+  private listening = false;
+  /** The tab was hidden without playing on: the time away does not count for the song clock. */
+  private away = false;
 
   init(stops: Stop[]) {
     this.stops = stops;
+    // Called again for other releases; one listener is enough.
+    if (this.listening) return;
+    this.listening = true;
+    document.addEventListener('visibilitychange', () => {
+      // Nothing runs in a hidden tab unless it plays on (the timer in Journey.tsx needs sound and
+      // background play). Then the song clock holds too.
+      const playsOn = this.background && this.enabled;
+      if (document.hidden) {
+        this.away = !playsOn;
+        if (!playsOn && this.ctx) this.suspend();
+      } else {
+        if (this.away) this.lastTick = 0;
+        this.away = false;
+        if (this.enabled) this.resume();
+      }
+    });
   }
 
   /** Browsers only allow sound after a click, so call this from a click handler. */
@@ -94,11 +157,9 @@ class Sound {
       this.master.gain.value = 0;
       this.master.connect(this.ctx.destination);
       this.noise = createNoise(this.ctx);
-      document.addEventListener('visibilitychange', () => {
-        if (document.hidden) this.suspend();
-        else if (this.enabled) this.resume();
-      });
     }
+    // Sound switched on in the middle of a song starts with the ambience already out of its way.
+    this.duck = null;
     if (!this.ctx) return;
     if (on) this.resume();
     else this.suspendTimer = window.setTimeout(() => this.suspend(), FADE * 5000);
@@ -118,45 +179,62 @@ class Sound {
   private songs = new Set<HTMLAudioElement>();
   private paused = false;
 
+  /** Called every frame, and about once a second by the hidden tab's timer. */
   update(levels: Levels) {
+    // Real time, not a frame's share of it: a frame that stalls while a forest is built still lasts as
+    // long for the song. A tab held while hidden resets `lastTick`, so that time does not count.
+    const now = performance.now();
+    const dt = this.lastTick ? Math.min((now - this.lastTick) / 1000, MAX_STEP) : 0;
+    this.lastTick = now;
     if (levels.paused !== this.paused) {
       this.paused = levels.paused;
       if (this.paused) for (const audio of this.songs) audio.pause();
       else if (this.enabled) for (const audio of this.songs) void audio.play().catch(() => undefined);
     }
-    if (this.ctx && this.enabled) this.updateChannels(levels);
-    this.updatePosition(levels);
+    if (this.ctx && this.enabled) this.updateChannels(levels, dt);
+    this.updatePosition(levels, dt);
   }
 
-  private updateChannels(levels: Levels) {
+  /** How far the ambience has made way for a song: 0 not at all, 1 silent. null: jump to where it should be. */
+  private duck: number | null = null;
+
+  private updateChannels(levels: Levels, dt: number) {
     // Every channel this frame is about; any other one belongs to a release no longer on the page
     // (one release on its own, or back to all) and is faded out, or it would play on for good.
     const live = new Set<string>();
-    // Songs first: is any song's audio playing and heard, in any world?
-    let heard = false;
+    // Only the song the visitor is at plays, from its start, at full level: no fade in or out.
+    const focus = levels.focus();
+    let singing = false;
     this.stops.forEach((stop, i) => {
-      const weight = levels.weight(i);
       stop.songs.forEach((song, j) => {
         if (!song.audio || !isOut(song.date)) return;
         const key = `${stop.slug}/${song.slug}`;
         live.add(key);
-        const level = weight === 0 ? 0 : weight * levels.songLevel(i, j);
-        this.set(key, level, () => this.openSong(stop, song, i, j, levels));
+        const here = focus?.index === i && focus.song === j;
+        this.set(key, here ? 1 : 0, () => this.openSong(stop, song, i, j, levels), DECLICK);
         const audio = this.channels.get(key)?.audio;
-        const ending = !!audio && Number.isFinite(audio.duration) && audio.duration - audio.currentTime < CROSSFADE;
-        if (audio && !audio.paused && !audio.ended && !ending && level >= HEARD) heard = true;
+        const ending = !!audio && Number.isFinite(audio.duration) && audio.duration - audio.currentTime < DUCK_SECONDS;
+        if (here && audio && !audio.paused && !audio.ended && !audio.error && !ending) singing = true;
       });
     });
-    // No ambience while a song's audio is playing: only the song is heard. It fades out over the
-    // song's first seconds and back in over its last (CROSSFADE), and plays where no song does (the
-    // album title, the way in and out, songs without an mp3, after the end, paused), at AMBIENCE.
+    // No ambience while a song plays: it fades out over DUCK_SECONDS as the song starts, and back in
+    // over the song's last DUCK_SECONDS (or as slowly from the moment a song stops early). It plays where no song does (the album title, the way in and out,
+    // songs without an mp3, after the end, paused), at AMBIENCE.
+    const goal = singing ? 1 : 0;
+    const d = (this.duck = this.duck === null ? goal : this.duck + Math.sign(goal - this.duck) * Math.min(Math.abs(goal - this.duck), dt / DUCK_SECONDS));
+    // Eased at both ends (smoothstep, the same curve as cubic-bezier(1/3, 0, 2/3, 1)) and spread over
+    // DUCK_DB decibels, so each moment of the 8 seconds sounds as much of the change as the next.
+    const eased = d * d * (3 - 2 * d);
+    // `set` squares the level into gain, so half the decibels here.
+    const duck = d >= 1 ? 0 : 10 ** ((-DUCK_DB * eased) / 40);
     this.stops.forEach((stop, i) => {
       const ambience = stop.sound?.ambience;
       if (!ambience) return;
       live.add(stop.slug);
-      this.set(stop.slug, heard ? 0 : levels.weight(i) * AMBIENCE, () => this.openAmbience(ambience), CROSSFADE / 3);
+      this.set(stop.slug, levels.weight(i) * AMBIENCE * duck, () => this.openAmbience(ambience));
     });
-    for (const key of this.channels.keys()) if (!live.has(key)) this.set(key, 0, () => this.channels.get(key)!);
+    for (const [key, channel] of this.channels)
+      if (!live.has(key)) this.set(key, 0, () => channel, channel.audio ? DECLICK : FADE);
   }
 
   /**
@@ -169,12 +247,7 @@ class Sound {
   /** Song lengths read from the mp3s, by URL. NaN while loading. */
   private durations = new Map<string, number>();
 
-  private updatePosition(levels: Levels) {
-    const now = performance.now();
-    // Capped, so a hidden tab (no frames) pauses the clock instead of jumping it.
-    const dt = this.lastTick ? Math.min((now - this.lastTick) / 1000, 0.1) : 0;
-    this.lastTick = now;
-
+  private updatePosition(levels: Levels, dt: number) {
     const focus = levels.focus();
     if (!focus) {
       this.position = null;

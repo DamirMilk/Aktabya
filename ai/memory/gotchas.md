@@ -2,6 +2,18 @@
 
 Things that cost time once, or would have. Newest first. Format: date, what happened, what to do. Keep under 150 lines: merge or delete entries that stopped being true.
 
+## 2026-12-18 Resizing the window jumped to another song
+
+The place on the site was read every frame from `scrollY` in pixels, but the page is as tall as its screens (`svh`), so after a resize the same pixels were another place: shrinking the window went forward several songs, growing it went back, and the camera flew there. `journey.readScroll` now keeps `heading` (in screens) and moves the scroll when the page's height changes. It keys on the page's height, not `innerHeight`, so a phone's address bar does not trigger it. To test a resize when Chrome will not resize the window, put the site in a same-origin `<iframe>` and change its height: `svh` follows the iframe.
+
+## 2026-12-18 The song clock counted frames, not time
+
+Placeholder songs (no mp3) lasted 50-63 s instead of their 40 in Foggy Valley: the clock added each frame's time capped at 0.1 s, so every stall while a forest zone was built was lost. It now counts real time (up to 5 s at once) and only holds while the tab is hidden without background play. To test it, block the main thread for 3 s in the page and compare the clock with the wall; a second ride proves nothing because the zones are warm by then.
+
+## 2026-12-18 A stopped dev server keeps listening on Windows
+
+Stopping `npm run dev` from a background shell ends npm, not the Vite process under it, which keeps the port. Before starting another, check `netstat -ano | grep :<port>` and stop that PID. And pull main before starting work: a session that began 36 commits behind had to redo its sound changes on top of the new engine.
+
 ## 2026-12-18 Seeking worked locally but not on the live site
 
 A timeline click went to the right moment on localhost, but on the live site the song played from its start. Not the code (the live bundle had it): Azure Blob Storage answers requests without an `x-ms-version` (every `<audio>` request) with the 2009-09-19 API, which serves byte ranges but leaves out `Accept-Ranges: bytes`, and Chrome then treats the mp3 as unseekable. Vite's local server sends the header. `defaultServiceVersion` on the blob service fixes it (`infra/main.bicep`, applied by hand with `az deployment group create`, see `ai/knowledge/azure.md`). Found by reading the mp3 response headers on the live site in headless Chrome, then `curl` with and without `x-ms-version`.

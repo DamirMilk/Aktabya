@@ -270,17 +270,3 @@ export function focusOf(layout: Layout, r: number): { album: boolean; song: numb
   return { album: inside(layout.album), song: song >= 0 ? song : null };
 }
 
-/**
- * How loud a song is at a scroll position inside its world: 1 at its stop, fading out towards the
- * stops on either side. Halfway between two songs both play, so walking along crossfades them.
- */
-export function songLevel(layout: Layout, index: number, r: number): number {
-  const m = layout.songs[index];
-  if (r >= m.start && r <= m.end) return 1;
-  if (r < m.start) {
-    const before = index === 0 ? layout.album.end : layout.songs[index - 1].end;
-    return Math.max(0, 1 - (m.start - r) / (m.start - before));
-  }
-  const after = index === layout.songs.length - 1 ? layout.length - 0.5 : layout.songs[index + 1].start;
-  return Math.max(0, 1 - (r - m.end) / (after - m.end));
-}

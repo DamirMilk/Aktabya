@@ -68,7 +68,7 @@ test('shots out of order are rejected by name', () => {
 });
 
 // Inside a world: album, songs, and the camera path through them.
-import { atOf, centred, fillViews, focusOf, glideEnd, layoutOf, shotsOf, songLevel } from '../src/engine/layout.ts';
+import { atOf, centred, fillViews, focusOf, glideEnd, layoutOf, shotsOf } from '../src/engine/layout.ts';
 import type { View } from '../src/engine/types.ts';
 
 const v = (z: number): View => ({ position: [0, 10, z], target: [0, 0, z - 100] });
@@ -117,14 +117,11 @@ test('the camera stands at each song view while its text shows', () => {
   }
 });
 
-test('between stops no text shows, and songs crossfade', () => {
+test('between stops no text shows', () => {
   const l = layoutOf(album);
   const gap = (l.songs[0].end + l.songs[1].start) / 2;
   assert.deepEqual(focusOf(l, gap), { album: false, song: null });
   assert.deepEqual(focusOf(l, 0.6), { album: true, song: null });
-  assert.equal(songLevel(l, 0, l.songs[0].start + 0.5), 1);
-  assert.ok(songLevel(l, 0, gap) > 0 && songLevel(l, 0, gap) < 1);
-  assert.equal(songLevel(l, 0, l.songs[2].start), 0);
 });
 
 test('songs without a view are spread between the stops around them', () => {

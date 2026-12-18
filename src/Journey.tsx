@@ -82,12 +82,18 @@ export function Journey({ band, stops: all }: { band: Band; stops: Stop[] }) {
   /** What the start page's sound switch says: entering turns sound on or off to match. */
   const [wantSound, setWantSound] = useState(true);
   const [repeat, setRepeat] = useState(false);
+  const [background, setBackground] = useState(sound.background);
   // For a render the published `active` can still belong to the list before.
   const stop = stops[active] ?? stops[0];
 
   const switchSound = (on: boolean) => {
     sound.setEnabled(on);
     setSoundOn(on);
+  };
+
+  const switchBackground = (on: boolean) => {
+    sound.setBackground(on);
+    setBackground(on);
   };
 
   const switchRepeat = (on: boolean) => {
@@ -232,11 +238,40 @@ export function Journey({ band, stops: all }: { band: Band; stops: Stop[] }) {
     document.title = `${current ? `${current.title} | ` : ''}${stop.title} | ${band.name}`;
   }, [entered, settled, album, song, active, stop, band, only]);
 
-  // Scrolling by hand takes the lead back from a song that is moving the camera.
+  // A hidden tab gets no frames. To keep playing there, the journey and the sound run on a timer, so a
+  // song that ends still hands over to the next one. Browsers run it about once a second.
+  useEffect(() => {
+    let timer = 0;
+    const onVisibility = () => {
+      clearInterval(timer);
+      if (!document.hidden || !sound.background || !sound.enabled) return;
+      let last = performance.now();
+      timer = window.setInterval(() => {
+        const now = performance.now();
+        const dt = Math.min((now - last) / 1000, 2);
+        last = now;
+        journey.update(dt);
+        sound.update(journey);
+      }, 250);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      clearInterval(timer);
+    };
+  }, []);
+
+  // Scrolling by hand takes the lead back from a song that is moving the camera. A resized window
+  // keeps the visitor's place; the scroll that moves is not the visitor's.
   useEffect(() => {
     const onScroll = () => journey.scrolled();
+    const onResize = () => journey.resized();
     addEventListener('scroll', onScroll, { passive: true });
-    return () => removeEventListener('scroll', onScroll);
+    addEventListener('resize', onResize);
+    return () => {
+      removeEventListener('scroll', onScroll);
+      removeEventListener('resize', onResize);
+    };
   }, []);
 
   useEffect(() => {
@@ -281,7 +316,7 @@ export function Journey({ band, stops: all }: { band: Band; stops: Stop[] }) {
         )}
       </div>
 
-      <Header band={band} visible={entered} onHome={goHome} soundOn={soundOn} onSound={switchSound} repeat={repeat} onRepeat={switchRepeat} playing={playing} onPlay={playOrPause} />
+      <Header band={band} visible={entered} onHome={goHome} soundOn={soundOn} onSound={switchSound} repeat={repeat} onRepeat={switchRepeat} background={background} onBackground={switchBackground} playing={playing} onPlay={playOrPause} />
 
       <main>
         {stops.map((s, i) => {

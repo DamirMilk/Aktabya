@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { sampleCamera } from '../src/engine/cameraPath.ts';
-import { atOf, layoutOf, shotsOf } from '../src/engine/layout.ts';
+import { atOf, centred, layoutOf, shotsOf } from '../src/engine/layout.ts';
 import type { Release, Song, View } from '../src/engine/types.ts';
 
 const folder = new URL('../src/releases/foggy-valley/', import.meta.url);
@@ -14,7 +14,7 @@ const files = readdirSync(new URL('songs/', folder)).filter((f) => /^\d+-.+\.ts$
 const songs: (Song & { view: View })[] = [];
 for (const file of files) songs.push((await load(`songs/${file}`)).default);
 
-const path = { ...release, songs };
+const path = centred({ ...release, songs });
 const layout = layoutOf(path);
 const shots = shotsOf(path, layout, false, false);
 

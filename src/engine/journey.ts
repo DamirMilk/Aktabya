@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type * as THREE from 'three';
-import { checkShots, eased, gazeHold, sampleCamera, steady } from './cameraPath';
-import { atOf, focusOf, glideEnd, layoutOf, shotsOf, songLevel, type Layout } from './layout';
+import { checkShots, sampleCamera, steady } from './cameraPath';
+import { atOf, centred, focusOf, glideEnd, layoutOf, shotsOf, songLevel, type Layout } from './layout';
 import { moodAt, moodKeys, type Mood, type MoodKey } from './mood';
 import { boundaries, locate, progressOf, stepFrom, type Mark, type RouteState } from './route';
 import { barAt, fromBar, knotsOf, type Knot } from './timeline';
@@ -87,11 +87,6 @@ class Journey {
   private playing: Playback | null = null;
   /** Song position when the camera arrived at the song, so the glide covers what is left of it. */
   private baseline: { song: number; time: number; way: (t: number) => number; floor: number } | null = null;
-  /**
-   * While a song plays, the camera keeps looking at its subject (the song's view target) and turns to
-   * look ahead only near the end (`gazeHold`). `weight` eases, so the look never snaps.
-   */
-  private gazed: { index: number; target: Vec3; weight: number } = { index: 0, target: [0, 0, 0], weight: 0 };
   /** A song sought on the timeline: its glide is laid from the song's start, as if it had played from there. */
   private sought: { index: number; song: number } | null = null;
   /**
@@ -137,13 +132,15 @@ class Journey {
 
   init(stops: Stop[]) {
     this.stops = stops;
-    this.layouts = stops.map(layoutOf);
-    this.shots = stops.map((stop, i) => {
-      const shots = shotsOf(stop, this.layouts[i], i === 0, i === stops.length - 1);
-      checkShots(stop.slug, shots);
+    // Each song's checkpoint halfway between subjects, so its subject comes in the middle of it (`centred`).
+    const paths = stops.map((stop) => centred(stop));
+    this.layouts = paths.map(layoutOf);
+    this.shots = paths.map((path, i) => {
+      const shots = shotsOf(path, this.layouts[i], i === 0, i === stops.length - 1);
+      checkShots(stops[i].slug, shots);
       return shots;
     });
-    this.moods = stops.map((stop, i) => moodKeys(stop, this.layouts[i], i === 0, i === stops.length - 1));
+    this.moods = paths.map((path, i) => moodKeys(path, this.layouts[i], i === 0, i === stops.length - 1));
     this.bounds = boundaries(this.layouts.map((l) => l.length));
     this.knots = knotsOf(
       stops,
@@ -247,7 +244,6 @@ class Journey {
       if (moved > 0) this.glide = Math.max(0, this.glide - moved);
       this.baseline = null;
       this.led = null;
-      this.updateGaze(dt, 0);
       return;
     }
 
@@ -257,7 +253,6 @@ class Journey {
     if (this.led !== null) this.glide -= scroll - this.led;
 
     let target: number | null = null;
-    let gaze = 0;
     const p = this.playing;
     if (!settled || song === null || !p || p.index !== index || p.song !== song) this.baseline = null;
     else if (!this.reducedMotion && Number.isFinite(p.duration) && p.duration > 0) {
@@ -272,7 +267,7 @@ class Journey {
         const from = sought ? start : Math.max(start, scroll + this.glide);
         const to = atOf(layout, glideEnd(layout, song), first, last);
         // All the way to the next stop over the whole song, evenly in metres: a short song moves
-        // faster, a long one slower, over the same way. Where it looks is the gaze's business.
+        // faster, a long one slower, over the same way. It looks where the path looks: ahead.
         const way = steady(this.shots[index], from, to);
         // Never behind where the camera is now: after scrolling by hand that is the scroll itself.
         this.baseline = { song, time: sought ? 0 : p.current, way, floor: sought ? 0 : Math.min(0, this.glide) };
@@ -280,10 +275,8 @@ class Journey {
       const { way, time, floor } = this.baseline;
       const left = p.duration - time;
       const elapsed = p.current - time;
-      target = Math.max(floor, way(left > 1 ? eased(elapsed, left) : 0) - scroll);
-      gaze = left > 1 ? gazeHold(elapsed, left) : 1;
-      const subject = this.stops[index].songs[song]?.view?.target;
-      if (subject) this.gazed = { ...this.gazed, index, target: subject };
+      // One even pace through the song, start to end: playing an album through never slows at a stop.
+      target = Math.max(floor, way(left > 1 ? Math.min(Math.max(elapsed / left, 0), 1) : 0) - scroll);
     }
 
     if (this.hold && (!settled || this.hold.index !== index || scroll >= this.hold.at)) this.hold = null;
@@ -300,17 +293,6 @@ class Journey {
       this.glide += (goal - this.glide) * (1 - Math.exp(-dt * rate));
     }
     if (this.baseline || this.hold || this.led !== null) this.led = scroll;
-    this.updateGaze(dt, gaze);
-  }
-
-  private updateGaze(dt: number, goal: number) {
-    this.gazed.weight += (goal - this.gazed.weight) * (1 - Math.exp(-dt * 2.5));
-  }
-
-  /** The song's subject the camera of world `index` keeps looking at, and how much (0 to 1), or null. */
-  gaze(index: number): { target: Vec3; weight: number } | null {
-    const g = this.gazed;
-    return g.index === index && g.weight > 0.001 ? g : null;
   }
 
   /**
@@ -362,7 +344,7 @@ class Journey {
       return;
     }
     const r = this.ride;
-    // Stiff: the glide itself eases in and out in metres (`eased`), so this only catches jumps.
+    // Stiff: the glide itself is smooth, so this only catches jumps.
     const w = 10;
     // A critically damped spring, in small steps so a slow frame cannot make it overshoot.
     for (let left = dt; left > 0; left -= 1 / 120) {

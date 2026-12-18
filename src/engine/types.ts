@@ -93,7 +93,11 @@ export interface Song {
    * or not out yet. Like '3:42'. Once the mp3 is there its own length is used. Default 3:30.
    */
   length?: string;
-  /** Where the camera stops for this song. Leave it out and the stop goes between its neighbours. */
+  /**
+   * Where this song's subject is seen best. The camera passes it in the middle of the song; its
+   * checkpoint (where its title shows) is placed on the way to it (`centred`). Leave it out and it goes
+   * between its neighbours.
+   */
   view?: View;
   /** Places the camera passes on its way here from the stop before. */
   via?: View[];

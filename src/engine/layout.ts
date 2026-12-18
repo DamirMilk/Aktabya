@@ -31,18 +31,22 @@ export interface Layout {
   length: number;
   album: Mark;
   songs: Mark[];
+  /** Where the glide after the last song ends, when the path says (`out`, see `centred`). */
+  out?: number;
 }
 
 interface Shape {
   pace?: number;
   songs: { via?: View[] }[];
+  /** The way on after the last song, to where its glide ends; the rest of `leave` follows. */
+  out?: { via?: View[] };
 }
 
 /**
  * The world is fully on screen between 0.5 and length - 0.5; the half screen on each side
  * belongs to the transition to the neighbouring world.
  */
-export function layoutOf({ pace = 1, songs }: Shape): Layout {
+export function layoutOf({ pace = 1, songs, out: way }: Shape): Layout {
   const album = { start: 0.5, end: 0.5 + SCREENS.album * pace };
   let cursor = album.end;
   const marks = songs.map((song) => {
@@ -51,8 +55,13 @@ export function layoutOf({ pace = 1, songs }: Shape): Layout {
     cursor = mark.end;
     return mark;
   });
+  let out: number | undefined;
+  if (way && songs.length) {
+    cursor += (SCREENS.travel + SCREENS.via * (way.via?.length ?? 0)) * pace;
+    out = cursor;
+  }
   cursor += SCREENS.leave * pace;
-  return { length: cursor + 0.5, album, songs: marks };
+  return { length: cursor + 0.5, album, songs: marks, ...(out === undefined ? {} : { out }) };
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -102,6 +111,98 @@ interface Path {
   arrive: View[];
   leave: View[];
   songs: { view: View; via?: View[] }[];
+  out?: { via?: View[]; view: View };
+}
+
+const metres = (a: View, b: View) => Math.hypot(...a.position.map((v, k) => v - b.position[k]));
+
+/** The place `distance` metres along `points` (straight lines between them): the view there, and the points before and after it. */
+function along(points: View[], distance: number): { view: View; before: View[]; after: View[] } {
+  const lengths = points.slice(1).map((p, k) => metres(points[k], p));
+  let goal = Math.max(0, distance);
+  for (let k = 0; k < lengths.length; k++) {
+    if (goal <= lengths[k] || k === lengths.length - 1) {
+      const t = lengths[k] > 0 ? Math.min(goal / lengths[k], 1) : 0.5;
+      const inner = (i: number) => i > 0 && i < points.length - 1;
+      // It falls on a point of the way: that point is the checkpoint, not a twin of it.
+      if (t > 0.999 && inner(k + 1)) return { view: points[k + 1], before: points.slice(1, k + 1), after: points.slice(k + 2, -1) };
+      if (t < 0.001 && inner(k)) return { view: points[k], before: points.slice(1, k), after: points.slice(k + 1, -1) };
+      return { view: between(points[k], points[k + 1], t), before: points.slice(1, k + 1), after: points.slice(k + 1, -1) };
+    }
+    goal -= lengths[k];
+  }
+  return { view: points[0], before: [], after: [] };
+}
+
+const lengthOf = (points: View[]) => points.slice(1).reduce((sum, p, k) => sum + metres(points[k], p), 0);
+
+/**
+ * Where on each stretch between subjects its checkpoint goes, in metres from the stretch's start, so
+ * that every subject comes as near the middle of its song as the stretches allow. Song j runs from
+ * checkpoint j, past subject j, to checkpoint j + 1 at one even pace, so its subject is in the middle
+ * when the way before it and the way after it are equally long. Moving a checkpoint shifts way from
+ * one song to the next; each one is moved in turn until they settle. A checkpoint keeps to 15-85% of
+ * its stretch (never on top of a subject); the last one, the end of the last song's glide, may go up
+ * to the way out.
+ */
+export function checkpointsOf(legs: number[]): number[] {
+  const n = legs.length - 1; // Songs; leg n runs from the last subject to the way out.
+  const p = legs.map((l, k) => l * (k === n ? 0.5 : 0.5));
+  const range = (k: number): [number, number] => [legs[k] * 0.15, legs[k] * (k === n ? 1 : 0.85)];
+  const off = (j: number, q: number[]) => {
+    const before = legs[j] - q[j];
+    const after = q[j + 1];
+    return before + after > 0 ? (before - after) / (before + after) : 0;
+  };
+  const cost = (k: number, q: number[]) => (k > 0 ? off(k - 1, q) ** 2 : 0) + (k < n ? off(k, q) ** 2 : 0);
+  for (let sweep = 0; sweep < 40; sweep++) {
+    for (let k = 0; k <= n; k++) {
+      let [lo, hi] = range(k);
+      for (let i = 0; i < 40; i++) {
+        const a = lo + (hi - lo) * 0.382;
+        const b = lo + (hi - lo) * 0.618;
+        const qa = [...p];
+        qa[k] = a;
+        const qb = [...p];
+        qb[k] = b;
+        if (cost(k, qa) <= cost(k, qb)) hi = b;
+        else lo = a;
+      }
+      p[k] = (lo + hi) / 2;
+    }
+  }
+  return p;
+}
+
+/**
+ * Puts every song's subject in the middle of its song. A song's `view` is where its subject is seen
+ * best; its checkpoint (where its stretch of scroll starts, its title shows, and its glide begins)
+ * goes on the way from the subject before it (or the album title) to its own, placed by
+ * `checkpointsOf`. While it plays, the camera flies from that checkpoint, past the subject, to the
+ * next checkpoint; after the last song it passes the last subject and ends on the way out (`out`).
+ * The subjects' views stay on the way as points passed, so the camera looks where they look there.
+ */
+export function centred<S extends { view: View; via?: View[] }, P extends { arrive: View[]; leave: View[]; songs: S[] }>(
+  path: P,
+): P & { out?: { via: View[]; view: View } } {
+  const { arrive, songs, leave } = path;
+  if (songs.length === 0) return path;
+  const ways = [
+    ...songs.map((s, j) => [j === 0 ? arrive[arrive.length - 1] : songs[j - 1].view, ...(s.via ?? []), s.view]),
+    [songs[songs.length - 1].view, leave[0]],
+  ];
+  const at = checkpointsOf(ways.map(lengthOf));
+  const legs = ways.map((way, k) => along(way, at[k]));
+  const n = songs.length;
+  return {
+    ...path,
+    songs: songs.map((s, j) => ({
+      ...s,
+      view: legs[j].view,
+      via: j === 0 ? legs[0].before : [...legs[j - 1].after, songs[j - 1].view, ...legs[j].before],
+    })),
+    out: { via: [...legs[n - 1].after, songs[n - 1].view, ...legs[n].before], view: legs[n].view },
+  };
 }
 
 /**
@@ -121,7 +222,7 @@ export function atOf(layout: Layout, r: number, first: boolean, last: boolean): 
  */
 export function glideEnd(layout: Layout, index: number): number {
   const next = layout.songs[index + 1];
-  return next ? next.start : (layout.songs[index].end + layout.length - 0.5) / 2;
+  return next ? next.start : (layout.out ?? (layout.songs[index].end + layout.length - 0.5) / 2);
 }
 
 /** Camera shots for one world. */
@@ -150,6 +251,13 @@ export function shotsOf(path: Path, layout: Layout, first: boolean, last: boolea
     keys.push([mark.start, song.view], [mark.end, creep(song.view)]);
     cursor = mark.end;
   });
+  if (path.out && layout.out !== undefined) {
+    const via = path.out.via ?? [];
+    const end = layout.out;
+    via.forEach((v, k) => keys.push([cursor + ((end - cursor) * (k + 1)) / (via.length + 1), v]));
+    keys.push([end, path.out.view]);
+    cursor = end;
+  }
   spread(path.leave, cursor, to, false);
 
   return keys.map(([r, view]) => ({ ...view, at: atOf(layout, r, first, last) }));

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { arrivalOf, boundaries, locate, progressOf } from '../src/engine/route.ts';
-import { checkShots, gazeHold, sampleCamera, steady, TURN_SECONDS } from '../src/engine/cameraPath.ts';
+import { checkShots, sampleCamera, steady } from '../src/engine/cameraPath.ts';
 import type { Shot } from '../src/engine/types.ts';
 
 const b = boundaries([3, 3, 4]);
@@ -68,7 +68,7 @@ test('shots out of order are rejected by name', () => {
 });
 
 // Inside a world: album, songs, and the camera path through them.
-import { atOf, fillViews, focusOf, glideEnd, layoutOf, shotsOf, songLevel } from '../src/engine/layout.ts';
+import { atOf, centred, fillViews, focusOf, glideEnd, layoutOf, shotsOf, songLevel } from '../src/engine/layout.ts';
 import type { View } from '../src/engine/types.ts';
 
 const v = (z: number): View => ({ position: [0, 10, z], target: [0, 0, z - 100] });
@@ -180,40 +180,38 @@ test('the arrows step through every album title and song, from wherever the came
   assert.equal(stepFrom(marks, 6.5, 1), null);
 });
 
-test('a song glide sets off and arrives gently, and covers the whole way', async () => {
-  const { eased } = await import('../src/engine/cameraPath.ts');
-  assert.equal(eased(0, 240), 0);
-  assert.equal(eased(240, 240), 1);
-  // No jump in speed anywhere: compare the step at the very start and end with a steady one.
-  const step = (t: number) => eased(t + 0.1, 240) - eased(t, 240);
-  assert.ok(step(0) < step(120) / 20, 'starts from rest');
-  assert.ok(step(239.9) < step(120) / 20, 'comes to rest');
-  // Speed never falls back in the middle and the whole way is covered once.
-  let last = 0;
-  for (let t = 0; t <= 240; t += 0.5) {
-    const f = eased(t, 240);
-    assert.ok(f >= last - 1e-12 && f <= 1 + 1e-12);
-    last = f;
-  }
-  // Short songs ease for a quarter of their length at most.
-  assert.ok(Math.abs(eased(10, 20) - 0.5) < 1e-9);
+test('every subject comes in the middle of its song: checkpoints sit halfway between subjects', () => {
+  // On a straight line: album title at z 100, subjects at 0, -100 (with a point at -50 on the way), -200; out at -300.
+  const c = centred(album);
+  const z = (view: View) => Math.round(view.position[2] * 1000) / 1000;
+  // Evenly spaced subjects: halfway is already the balance, so every subject is exactly mid-song.
+  assert.deepEqual(c.songs.map((s) => z(s.view)), [50, -50, -150], 'checkpoints halfway between subjects');
+  assert.deepEqual(c.songs[1].via!.map(z), [0], 'the subject before is passed on the way');
+  assert.deepEqual(c.songs[2].via!.map(z), [-100], 'and the next one');
+  assert.deepEqual(c.out!.via.map(z), [-200], 'after the last song, the last subject is passed');
+  assert.equal(z(c.out!.view), -250, 'and the glide ends halfway to the way out');
 });
 
-test('the camera keeps its eyes on the song until its last seconds, then turns smoothly', () => {
-  const song = 161; // Hungry Soil
-  assert.equal(gazeHold(0, song), 1);
-  assert.equal(gazeHold(song / 2, song), 1, 'halfway it still looks at the subject');
-  assert.equal(gazeHold(song - TURN_SECONDS, song), 1, 'until the turn begins');
-  assert.equal(gazeHold(song, song), 0, 'and looks ahead as the song ends');
-  let previous = 1;
-  for (let t = 0; t <= song; t += 0.1) {
-    const g = gazeHold(t, song);
-    assert.ok(g <= previous + 1e-12 && previous - g < 0.02, `jumped at ${t}`);
-    previous = g;
+test('after the last song the glide ends where the path says, and the subjects are on the way', () => {
+  const c = centred(album);
+  const l = layoutOf(c);
+  assert.ok(l.out !== undefined && l.out > l.songs[2].end && l.out < l.length - 0.5);
+  assert.equal(glideEnd(l, 2), l.out);
+  const shots = shotsOf(c, l, false, false);
+  for (const subject of album.songs.map((s) => s.view.position[2])) {
+    assert.ok(shots.some((s) => s.position[2] === subject), `subject at ${subject} is a shot on the way`);
   }
+  for (let i = 1; i < shots.length; i++) assert.ok(shots[i].at > shots[i - 1].at, 'shots in order');
 });
 
-test('a short song turns over at most its last third', () => {
-  assert.equal(gazeHold(26, 30), 1 - (((26 - 20) / 10) ** 2) * (3 - 2 * ((26 - 20) / 10)));
-  assert.equal(gazeHold(19, 30), 1);
+test('uneven stretches: checkpoints move so every subject stays near the middle of its song', async () => {
+  const { checkpointsOf } = await import('../src/engine/layout.ts');
+  // Like Lantern: 60 m from the subject before, 280 m to the next one.
+  const legs = [100, 60, 280, 120];
+  const p = checkpointsOf(legs);
+  const off = (q: number[]) =>
+    legs.slice(0, -1).reduce((sum, _, j) => sum + ((legs[j] - q[j]) / (legs[j] - q[j] + q[j + 1]) - 0.5) ** 2, 0);
+  // A 60 m and a 280 m stretch cannot both be halved by one checkpoint; the best balance beats halfway.
+  assert.ok(off(p) < off(legs.map((l) => l / 2)) * 0.5, `off ${off(p).toFixed(3)} against halfway ${off(legs.map((l) => l / 2)).toFixed(3)}`);
+  p.forEach((x, k) => assert.ok(x >= legs[k] * 0.15 - 1e-9, `checkpoint ${k} keeps off the subject before`));
 });

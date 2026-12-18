@@ -105,34 +105,3 @@ export function checkShots(slug: string, shots: Shot[]): void {
     }
   });
 }
-
-/** Seconds at the end of a song in which the camera turns from the song's subject to where it is going. */
-export const TURN_SECONDS = 10;
-
-/**
- * How much the camera still looks at the song's subject (1) rather than where its way goes (0),
- * after `elapsed` of `duration` seconds. It moves on all through the song, at whatever pace gets it
- * to the next stop as the song ends, but keeps its eyes on the subject until the last TURN_SECONDS
- * (at most a third of the song), then turns, gently, to look ahead.
- */
-export function gazeHold(elapsed: number, duration: number, turn = TURN_SECONDS): number {
-  if (duration <= 0) return 0;
-  const span = Math.min(turn, duration / 3);
-  const t = Math.min(Math.max((elapsed - (duration - span)) / span, 0), 1);
-  return 1 - t * t * (3 - 2 * t);
-}
-
-/**
- * How far along its glide a song is, 0 to 1, after `elapsed` of `duration` seconds: speeding up over
- * the first `ease` seconds and slowing down over the last, steady in between. So the camera sets off
- * and arrives gently instead of starting and stopping dead. At most a quarter of the song each way.
- */
-export function eased(elapsed: number, duration: number, ease = 4): number {
-  if (duration <= 0) return 1;
-  const a = Math.min(ease, duration / 4);
-  const t = Math.min(Math.max(elapsed, 0), duration);
-  const area = duration - a; // A trapezoid of speed: ramps of `a` at both ends.
-  if (t < a) return (t * t) / (2 * a) / area;
-  if (t > duration - a) return 1 - ((duration - t) * (duration - t)) / (2 * a) / area;
-  return (t - a / 2) / area;
-}

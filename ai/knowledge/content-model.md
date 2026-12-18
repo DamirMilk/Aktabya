@@ -45,6 +45,9 @@ Per world, in screens of scroll, times `pace`: album title 1.25, then for each s
 
 ## Placing a view
 
+A song's `view` is where its **subject** is seen best (the open grave, the mill, the chapel window), not where the song starts. The engine (`centred` in `layout.ts`) puts each song's checkpoint (where its title shows and its glide begins) on the way from the subject before it, so the camera passes each subject in the middle of its song and always looks ahead along the way. Place `view`s at the subjects, `via`s only where the straight flight between them would cut through something; the checkpoints follow.
+
+
 `npm run dev`, open the song (`/#album/song`), press F to fly (WASD, Q/E, Shift, drag), K copies `{ position, target, fov: 55 }` to the clipboard. Paste as the song's `view`, or into `arrive`/`leave`.
 
 Keep the camera's way clear. Small worlds keep a free corridor in their `Scene.tsx`. Big ones derive it from the songs' views: Foggy Valley's `corridor.ts` (`toCamera(x, z)`, metres to the camera's way) keeps trees, stones and sheep off it, and moves with any view that is moved. Its tests check the whole way stays 2 m above the ground (`terrain.ts`) and the water, and 1 m from every model placed in `places.ts`; a view or `via` that cuts through a hill or a wall fails `npm test` with the place and the song.

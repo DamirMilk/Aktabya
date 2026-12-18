@@ -1,0 +1,17 @@
+{
+  "vertices": 1169,
+  "rows": 107,
+  "fps": 15,
+  "clips": {
+    "graze": {
+      "row": 0,
+      "frames": 81,
+      "seconds": 5.333333492279053
+    },
+    "idle": {
+      "row": 81,
+      "frames": 26,
+      "seconds": 1.6666666269302368
+    }
+  }
+}

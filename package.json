@@ -12,6 +12,7 @@
     "add-song": "node scripts/add-song.mjs",
     "sync-ai": "node scripts/sync-ai.mjs",
     "optimize-model": "node scripts/optimize-model.mjs",
+    "bake-vat": "node scripts/bake-vat.mjs",
     "snapshots": "node scripts/snapshots.mjs"
   },
   "dependencies": {

@@ -114,3 +114,15 @@ test('the camera keeps 1 m from every building, the bridge and the chapel', asyn
     }
   }
 });
+
+test('no sheep stands in a wall or inside another sheep', async () => {
+  const { herd, toWall, WALL_CLEAR, SHEEP_APART } = await load('herd.ts');
+  const sheep: { position: [number, number, number] }[] = herd(() => Infinity);
+  assert.ok(sheep.length >= 190, `only ${sheep.length} sheep`);
+  for (const s of sheep) {
+    const [x, , z] = s.position;
+    assert.ok(toWall(x, z) >= WALL_CLEAR, `a sheep at ${x.toFixed(1)}, ${z.toFixed(1)} stands in a wall`);
+    for (const o of sheep)
+      if (o !== s) assert.ok(Math.hypot(o.position[0] - x, o.position[2] - z) >= SHEEP_APART, `two sheep in each other at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+  }
+});

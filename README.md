@@ -119,7 +119,7 @@ import { Model, ModelScatter } from '../../kit';
 
 <Model url="/models/stone-bridge.glb" position={[0, 2, -40]} scale={6} />
 <Model url="/models/chapel-ruin.glb" far={{ url: '/models/chapel-ruin-far.glb', distance: 100 }} />
-<ModelScatter url="/models/sheep.glb" spots={sheep} />
+<ModelScatter url="/models/sheep.glb" spots={sheep} animate={{ clips: { graze: 3, idle: 1 } }} />
 ```
 
 Models keep their own textures, and the fog and light of the world pull them into its look. `color="#2f3531"` swaps in one flat colour instead, for far-off objects where a texture adds nothing. When to use Meshy and how to get the best out of it is in `ai/skills/meshy-model/SKILL.md`.

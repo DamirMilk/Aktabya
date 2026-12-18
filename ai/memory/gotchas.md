@@ -2,6 +2,10 @@
 
 Things that cost time once, or would have. Newest first. Format: date, what happened, what to do. Keep under 150 lines: merge or delete entries that stopped being true.
 
+## 2026-12-18 goTo's own scroll event came late and counted as the visitor's
+
+The first timeline seek was dropped every time: `goTo` scrolls the page and ignored scroll events for 200 ms (`quietUntil`), but on a busy machine (here headless Chrome) the event arrived later, `journey.scrolled()` took it for a hand on the wheel, and cleared the seek (and would release a song's lead over the camera the same way). `goTo` now remembers where it put the page (`placedAt`); a scroll event that lands there is ignored whenever it comes. Found by logging `journey.moves` around the click.
+
 ## 2026-12-18 Sound of a release that left the page played on for good
 
 Jumping around (a cover, Releases, another cover, Play all) made the background loud and unstoppable until a refresh. `sound.init(stops)` swapped the list, and channels of releases no longer in it were never updated again: their ambience stayed up, and their songs restarted at their end (the visitor was "not at them"). On top of that, every fade to silence closed a channel and the next frame opened a new one, so wheeling back and forth stacked copies. `updateChannels` now fades out every channel it did not touch this frame, `set` keeps a silent channel a few seconds and reuses it, and `finish` only restarts the song's live channel. Measure it in `npm run dev`: `await import('/src/engine/sound.ts')` in the page is the app's own instance (restart the dev server after editing, or hot reload hands out another copy), and an `AnalyserNode` on `sound.master` gives the loudness.

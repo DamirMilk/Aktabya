@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { barAt, EMPTY_SECONDS, GAP_SECONDS, knotsOf, secondsOf } from '../src/engine/timeline.ts';
+import { barAt, EMPTY_SECONDS, fromBar, GAP_SECONDS, knotsOf, secondsOf } from '../src/engine/timeline.ts';
 
 // Two worlds on the scroll, as journey.centreOf would place them: songs at 2, 4 and 6 screens,
 // glide ends at 7 and 13, the second world's title at 9, the bottom of the page at 14.
@@ -53,4 +53,25 @@ test('a world without songs gets room for its name, and no error', () => {
   const total = EMPTY_SECONDS + GAP_SECONDS + 60 + GAP_SECONDS;
   assert.ok(Math.abs(barAt(k, 5.5) - EMPTY_SECONDS / total) < 1e-9);
   assert.equal(barAt(k, 9), 1);
+});
+
+test('a click on the bar finds the song under it and how far into it', () => {
+  // A third of the way through the 3:00 song (from its tick at 4 to its glide end at 7).
+  const at = barAt(knots, 5);
+  const found = fromBar(knots, at);
+  assert.ok(Math.abs(found.at - 5) < 1e-9);
+  assert.deepEqual({ ...found.song, share: Math.round(found.song!.share * 1000) / 1000 }, { index: 0, song: 1, share: 0.333 });
+});
+
+test('a click between songs (an album title, a gap) is no song', () => {
+  assert.equal(fromBar(knots, barAt(knots, 1)).song, undefined, 'album title to first song');
+  assert.equal(fromBar(knots, barAt(knots, 8)).song, undefined, 'last song to the next album');
+  assert.equal(fromBar(knots, 1).song, undefined);
+});
+
+test('bar to scroll and back lands where it started', () => {
+  for (let x = 0.5; x <= 14; x += 0.37) {
+    const back = fromBar(knots, barAt(knots, x)).at;
+    assert.ok(Math.abs(back - x) < 1e-9, `${x} came back as ${back}`);
+  }
 });

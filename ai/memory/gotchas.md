@@ -2,6 +2,10 @@
 
 Things that cost time once, or would have. Newest first. Format: date, what happened, what to do. Keep under 150 lines: merge or delete entries that stopped being true.
 
+## 2026-12-18 Seeking worked locally but not on the live site
+
+A timeline click went to the right moment on localhost, but on the live site the song played from its start. Not the code (the live bundle had it): Azure Blob Storage answers requests without an `x-ms-version` (every `<audio>` request) with the 2009-09-19 API, which serves byte ranges but leaves out `Accept-Ranges: bytes`, and Chrome then treats the mp3 as unseekable. Vite's local server sends the header. `defaultServiceVersion` on the blob service fixes it (`infra/main.bicep`, applied by hand with `az deployment group create`, see `ai/knowledge/azure.md`). Found by reading the mp3 response headers on the live site in headless Chrome, then `curl` with and without `x-ms-version`.
+
 ## 2026-12-18 goTo's own scroll event came late and counted as the visitor's
 
 The first timeline seek was dropped every time: `goTo` scrolls the page and ignored scroll events for 200 ms (`quietUntil`), but on a busy machine (here headless Chrome) the event arrived later, `journey.scrolled()` took it for a hand on the wheel, and cleared the seek (and would release a song's lead over the camera the same way). `goTo` now remembers where it put the page (`placedAt`); a scroll event that lands there is ignored whenever it comes. Found by logging `journey.moves` around the click.

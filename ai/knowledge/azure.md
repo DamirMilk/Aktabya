@@ -27,3 +27,5 @@ Moved from Azure DevOps on 2026-12-17: the code lives on GitHub, and Static Web 
 ## Audio URLs
 
 `audioUrl(path)` in `src/engine/releases.ts` puts `VITE_AUDIO_BASE` in front of the song's `audio` path. Locally the variable is empty and Vite serves `public/audio`. Blob path = song path minus the leading `/audio/`, in container `audio`.
+
+- **Seeking needs `Accept-Ranges`.** The blob service's `defaultServiceVersion` is set (`2021-08-06` in `infra/main.bicep`). With the account default (2009-09-19) the storage answered byte ranges (206) but sent no `Accept-Ranges: bytes`, and Chrome then could not seek an mp3: a timeline seek played the song from its start on the live site while working locally. Check: `curl -sI -H "Range: bytes=0-1" https://<storage>.blob.core.windows.net/audio/<path>.mp3` must show `Accept-Ranges: bytes` and `x-ms-version: 2021-08-06`.

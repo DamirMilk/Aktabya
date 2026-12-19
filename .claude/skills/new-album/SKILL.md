@@ -7,14 +7,14 @@ description: Create a new AKTABYA album, EP or single as its own 3D world - fold
 
 Read `ai/knowledge/content-model.md` and the "Things every change must keep" part of `ai/knowledge/engine.md` first.
 
-1. **Brief.** Title, type (single, ep, lp), date, and what the world should feel like: place, time of day, weather, colours, two or three things that stand in it. If the user only gives a mood, propose a brief in three lines and get a yes before building.
+1. **Brief.** Title, type (single, ep, lp), date, and what the world should feel like: place, time of day, weather, its one colour (plus black, white and greys; see "Colour" in `ai/knowledge/content-model.md`), two or three things that stand in it. If the user only gives a mood, propose a brief in three lines and get a yes before building.
 
 2. **Create.**
    ```
    npm run new-album -- "<Title>" <single|ep|lp> <YYYY-MM-DD>
    ```
 
-3. **Atmosphere first** (`release.ts`). Sky zenith and horizon, sun direction and colour, fog density and drift. Pick `ink` with strong contrast against the horizon, since text sits on it. Pick the `arrival` transition and `ambience` that fit (see `src/engine/transitions.ts` and `sound.ts`). Look at the existing worlds for working value ranges. If the light should change along the album, plan it now as a few moods (morning, noon, dusk...); the songs get them in step 6.
+3. **Atmosphere first** (`release.ts`). Sky zenith and horizon, sun direction and colour, fog density and drift. Sky, sun, fog and everything later placed in the scene keep to the world's one colour plus black, white and greys; two colours only if the user asks for it. Pick `ink` with strong contrast against the horizon, since text sits on it. Pick the `arrival` transition and `ambience` that fit (see `src/engine/transitions.ts` and `sound.ts`). Look at the existing worlds for working value ranges. If the light should change along the album, plan it now as a few moods (morning, noon, dusk...); the songs get them in step 6.
 
 4. **Scene from the kit** (`Scene.tsx`). Build from `src/kit` (the list is in the README under Building blocks). Keep a free corridor along the camera path and say where it is in a comment. Animate with `useWorldFrame`, never `useFrame`. Buildings, bridges, animals and other distinct objects: decide code or Meshy with the `meshy-model` skill, and load models with `Model` / `ModelScatter`. The site must run on a laptop: under 150 draw calls and about 1.5 M triangles per frame.
 

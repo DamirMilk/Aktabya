@@ -36,6 +36,7 @@ Read the one file that matches the task, then the code you are about to change:
 - No server, database or paid Azure resource beyond what `infra/main.bicep` makes without asking first. The subscription is a $50 a month practice credit, and AKTABYA runs there as a free practice deployment: keep it on Free plans.
 - 3D objects: code first. Meshy only as the `meshy-model` skill says, and always picture first (Meshy draws a picture, Damir approves it, shape and texture are made from it); never a Meshy call that costs credits before telling Damir what and how much, and every model recorded in the ledger in `ai/knowledge/models.md`.
 - New npm dependencies need a reason the existing ones cannot cover.
+- Colour: one colour plus black, white and greys in any picture; two colours at the very rare most, never more. Anything brightened stays its own colour. See "Colour" in `ai/knowledge/content-model.md`.
 - Every world must keep working without WebGL and with reduced motion (see `ai/knowledge/engine.md`).
 
 ## Done means

@@ -18,6 +18,15 @@ public/audio/foggy-valley/01-arrival.mp3
 - Albums are ordered by `date` (`band.order` in `src/site.config.ts`), songs by track number. The start page's covers and Play all follow the same order.
 - Covers are found by glob in `src/ui/covers.ts`: `cover.*` before `snapshot.*`. Neither: the world's sky. A snapshot or the sky gets the band's name and the title over it (`Cover` in `src/ui/Start.tsx`: the release's `lettering` and `ink`, on a band of `scrimOf` its sky); a `cover.*` is shown untouched.
 
+## Colour
+
+AKTABYA's look is deliberate, and colour is the strictest part of it: **one colour, plus black, white and greys.** That is the rule in nearly every picture. Two colours (still with black, white and greys) is the very rare maximum, never more. Black, white and greys never count as colours and may always stand next to the one colour.
+
+- It holds for everything in a picture: sky, sun, fog, ground, water, models and their textures, glows and lanterns, particles, the texts' `ink`.
+- Each picture keeps to it: a stop, every moment of the glide and of a jump, the start page's covers. An album may move its colour along the way with songs' `atmosphere`, as long as no picture ends up with more.
+- When something is brightened it must stay its own colour. Too bright goes towards white, never into another colour (amber must not become yellow). Nothing that reacts to the music ever changes a colour, only brightness, density and movement.
+- Muted, not saturated: the fog does the rest.
+
 ## Album (`Release` in `src/engine/types.ts`)
 
 Texts (`title`, `type` single|ep|lp, `date`, `tagline`, `links`), looks (`ink`, `align`, `lettering`, `atmosphere`), `arrival` transition, `pace`, `glide`, `sound.ambience`, `scene`, and the camera's way through: `arrive: View[]` and `leave: View[]`, each at least one view.

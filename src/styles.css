@@ -5,6 +5,16 @@
   initial-value: #ffffff;
 }
 
+/* The band's own font (tools/font): the band name and every title. One weight, one width: never synthesise
+   bold or stretch from it, and keep its kerning and letter swaps, which carry the logo's spacing. */
+@font-face {
+  font-family: 'Aktabya';
+  src: url('/fonts/Aktabya.woff2') format('woff2');
+  font-weight: 100 900;
+  font-stretch: 50% 200%;
+  font-display: block;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -98,20 +108,25 @@ ol {
   text-underline-offset: 0.35em;
 }
 
+.band,
+.lettering,
+.cover-art {
+  font-family: 'Aktabya', 'Instrument Sans Variable', sans-serif;
+  font-weight: 400;
+  font-synthesis: none;
+  letter-spacing: normal;
+}
+
 .band {
-  font-family: 'Anybody Variable', sans-serif;
-  font-stretch: 115%;
-  font-weight: 800;
-  font-size: 1.125rem;
+  font-size: 1.375rem;
+  line-height: 1;
 }
 
 /* Titles */
 
 .lettering {
-  font-family: 'Anybody Variable', sans-serif;
   font-size: min(calc(var(--fit) * (1vw - 0.08rem)), clamp(3.25rem, 10.5vw, 10rem));
-  line-height: 0.9;
-  letter-spacing: -0.02em;
+  line-height: 0.95;
 }
 
 .lettering .word {
@@ -120,8 +135,9 @@ ol {
   margin-right: 0.24em;
 }
 
+/* Letters stay inline, not inline-block: the font is then shaped across them, so kerning and the
+   letter swaps (the logo's A shapes, the sentence T) still apply. */
 .lettering .word > span {
-  display: inline-block;
   opacity: 0;
   filter: blur(0.16em);
   transition:
@@ -530,7 +546,6 @@ html:has(.start) {
   background: linear-gradient(var(--zenith), var(--horizon));
   box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.18);
   color: var(--cover-ink);
-  font-family: 'Anybody Variable', system-ui, sans-serif;
   transition: transform 300ms var(--ease);
 }
 
@@ -562,10 +577,7 @@ html:has(.start) {
 }
 
 .cover-band {
-  font-size: 7.5cqi;
-  font-stretch: 115%;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  font-size: 8.5cqi;
 }
 
 .cover-name {

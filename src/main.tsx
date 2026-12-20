@@ -1,6 +1,5 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import '@fontsource-variable/anybody/standard.css';
 import '@fontsource-variable/instrument-sans';
 import './styles.css';
 import { stops } from './engine/releases';

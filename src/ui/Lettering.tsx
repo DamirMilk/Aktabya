@@ -4,12 +4,13 @@ interface Props {
   text: string;
   as: 'h1' | 'h2';
   visible: boolean;
-  width?: number;
-  weight?: number;
 }
 
+/** Average advance of a letter in the Aktabya font, in em, from the widest real title words (AKTABYA, Bank). */
+const LETTER = 0.56;
+
 /** Big title that comes into focus letter by letter. Scales down until its longest word fits. */
-export function Lettering({ text, as: Tag, visible, width = 100, weight = 700 }: Props) {
+export function Lettering({ text, as: Tag, visible }: Props) {
   const words = text.split(' ');
   const longest = Math.max(...words.map((w) => w.length));
   let n = 0;
@@ -18,7 +19,7 @@ export function Lettering({ text, as: Tag, visible, width = 100, weight = 700 }:
       className="lettering"
       data-visible={visible}
       aria-label={text}
-      style={{ '--fit': 100 / (longest * (0.2 + width * 0.0052)), fontStretch: `${width}%`, fontWeight: weight } as CSSProperties}
+      style={{ '--fit': 100 / (longest * LETTER) } as CSSProperties}
     >
       {words.map((word, i) => (
         <span key={i} className="word" aria-hidden="true">

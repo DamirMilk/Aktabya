@@ -1,6 +1,6 @@
 # The Aktabya font
 
-The band's lettering as a font, `Aktabya Regular`. The built files are in `public/fonts/`: `Aktabya.woff2` for the site, `Aktabya.otf` to install on a computer (Figma, Word, Photoshop). The site does not use it yet.
+The band's lettering as a font, `Aktabya Regular`. The built files are in `public/fonts/`: `Aktabya.woff2` for the site, `Aktabya.otf` to install on a computer (Figma, Word, Photoshop). The site sets the band name and every album and song title in it (`src/styles.css`); everything else stays in Instrument Sans.
 
 ![Test sheet](specimen.png)
 

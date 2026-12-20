@@ -45,7 +45,7 @@ function Card({ stop, song, visible, facts, title, tagline, links, action, child
           <span key={f}>{f}</span>
         ))}
       </p>
-      <Lettering as="h2" text={title} visible={visible} {...stop.lettering} />
+      <Lettering as="h2" text={title} visible={visible} />
       {tagline && <p className="tagline">{tagline}</p>}
       {action}
 

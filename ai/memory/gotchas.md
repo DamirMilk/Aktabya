@@ -2,6 +2,10 @@
 
 Things that cost time once, or would have. Newest first. Format: date, what happened, what to do. Keep under 150 lines: merge or delete entries that stopped being true.
 
+## 2026-12-20 Letters in inline-block boxes lose the font's kerning and letter swaps
+
+The titles come into focus letter by letter, one `<span>` per letter. As `inline-block` each letter was shaped on its own: AKTABYA in the band's font fell apart (no logo spacing, no logo A shapes, the cross T instead of the sentence T). Inline spans are shaped together, and opacity and blur still work on them, so `.lettering .word > span` is inline. Same for anything split into letters in that font. Also: in headless Chrome with software WebGL a frame takes seconds, so CSS transitions hardly advance there; test a transition on a page without the 3D.
+
 ## 2026-12-20 Tracing a drawing gave a frame, and one glyph came out thicker after a tidy-up
 
 Making the Aktabya font (`tools/font/`): potracer fills the `False` pixels, so a mask of the letters traced the background with a frame around it; pass `potrace.Bitmap(~mask)`. Separately, a pen width set on the module afterwards (`marks.W = 45`) never reached `path(..., w=W)`, because Python reads a default argument once, when the function is defined: the đ's bar was drawn at 36 all along, and moving the scripts would have changed it. After touching the build scripts, compare every outline of the rebuilt font with the approved one (`RecordingPen`).

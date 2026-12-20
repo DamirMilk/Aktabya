@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drumsOf, offsetOf, parseMidi } from '../scripts/midi.mjs';
+import { drumsOf, parseMidi } from '../scripts/midi.mjs';
 
 const vlq = (n: number) => {
   const out = [n & 0x7f];
@@ -47,13 +47,6 @@ test('its kicks and cymbals, strength from velocity, layered notes as one hit', 
 
 test('not a MIDI file is an error', () => {
   assert.throws(() => parseMidi(Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8])), /not a MIDI file/);
-});
-
-test('the offset between the drums file and the kicks heard in the mp3', () => {
-  const midi: [number, number][] = Array.from({ length: 40 }, (_, i) => [i * 0.5, 1]);
-  const heard = midi.map(([t]) => [t + 0.04, 1] as [number, number]);
-  assert.deepEqual(offsetOf(midi, heard), { shift: -0.04, matched: 1 });
-  assert.equal(offsetOf(midi, []), null);
 });
 
 test('a drum part moved onto the song: its tempo and where its first note falls', async () => {

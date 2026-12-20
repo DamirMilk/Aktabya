@@ -13,7 +13,7 @@ import { createServer } from 'node:http';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { openChrome } from './chrome.mjs';
-import { drumsOf, offsetOf, parseMidi, placeDrums, tempoOf } from './midi.mjs';
+import { drumsOf, parseMidi, placeDrums, tempoOf } from './midi.mjs';
 import { lengthOf } from './mp3-length.mjs';
 import * as analysis from './music-analysis.mjs';
 import {
@@ -127,12 +127,11 @@ try {
         continue;
       }
     }
-    const heard = fields.kicks;
     fields.kicks = drums ? drums.kicks : [];
     fields.cymbals = drums ? drums.cymbals : [];
     const envelope = { version: ENVELOPE_VERSION, mp3: s.mp3Hash, drums: s.drumsHash, analysis: analysisSum, ...fields };
     writeFileSync(s.envelope, `${JSON.stringify(envelope, null, 2)}\n`);
-    print(s, envelope, report, Date.now() - started, drums && { ...drums, offset: offsetOf(drums.kicks, heard), atZero: offsetOf(drums.kicks, heard, 0) ?? { matched: 0 } });
+    print(s, envelope, report, Date.now() - started, drums);
   }
 } catch (error) {
   for (const s of todo.filter((t) => !failed.includes(t) && !t.done)) fail(s, error.message ?? String(error));
@@ -166,20 +165,8 @@ function print(s, envelope, report, ms, drums) {
   } else {
     const names = { 35: 'kick', 36: 'kick', 38: 'snare', 40: 'snare', 42: 'closed hat', 44: 'pedal hat', 46: 'open hat', 49: 'crash', 51: 'ride', 57: 'crash', 59: 'ride' };
     const notes = Object.entries(drums.counts).map(([n, c]) => `${n}${names[n] ? ` ${names[n]}` : ''} x${c}`).join(', ');
-    console.log(`  drums   ${envelope.kicks.length} kicks, ${envelope.cymbals.length} cymbal strokes  [notes: ${notes}]`);
-    const o = drums.offset;
-    const at0 = drums.atZero;
-    if (!o) console.log('  timing  cannot be checked: no kicks heard in the mp3 to compare with');
-    else if (Math.abs(o.shift) <= 0.01 || o.matched <= at0.matched + 0.1)
-      console.log(
-        `  timing  ${Math.round(at0.matched * 100)}% of its kicks land on a kick heard in the mp3 (within 15 ms)` +
-          (at0.matched < 0.9 ? `; the rest have no kick in the mp3 where the MIDI puts them` : ''),
-      );
-    else
-      console.log(
-        `::warning::${s.key}: the drums file looks ${Math.abs(o.shift * 1000)} ms ${o.shift > 0 ? 'later' : 'earlier'} than the mp3 ` +
-          `(${Math.round(o.matched * 100)}% of its kicks heard there at that shift, ${Math.round(at0.matched * 100)}% without). Export both from the same start, or tell Claude the offset.`,
-      );
+    const span = envelope.kicks.length ? `, ${time(envelope.kicks[0][0])} to ${time(envelope.kicks.at(-1)[0])} in the song` : '';
+    console.log(`  drums   ${envelope.kicks.length} strikes${span}, ${envelope.cymbals.length} cymbal strokes  [notes: ${notes}]`);
   }
   console.log(
     `  quakes  ${quakes}  [sub-bass peak ${report.subPeak} dBFS, loudest rise ${report.subRise ?? 'none'} dBFS; floor ${analysis.QUAKE_FLOOR}]`,

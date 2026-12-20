@@ -166,30 +166,3 @@ export function drumsOf(notes) {
   for (const n of notes) counts[n.note] = (counts[n.note] ?? 0) + 1;
   return { kicks: pick(KICK_NOTES), cymbals: pick(CYMBAL_NOTES), counts };
 }
-
-/**
- * How far the drums file is off the mp3, in seconds (positive: the MIDI comes later than the sound):
- * the shift, within `range`, that lines the most MIDI kicks up with kicks heard in the mp3 (within 15 ms).
- */
-export function offsetOf(midiKicks, heardKicks, range = 0.25) {
-  if (!midiKicks.length || !heardKicks.length) return null;
-  const heard = heardKicks.map(([t]) => t);
-  // The most kicks matched; among equals, the one where they sit closest.
-  let best = { shift: 0, matched: -1, off: Infinity };
-  for (let step = -Math.round(range * 1000); step <= Math.round(range * 1000); step++) {
-    const shift = step / 1000;
-    let matched = 0;
-    let off = 0;
-    let j = 0;
-    for (const [t] of midiKicks) {
-      const want = t - shift;
-      while (j < heard.length && heard[j] < want - 0.015) j++;
-      if (j < heard.length && Math.abs(heard[j] - want) <= 0.015) {
-        matched++;
-        off += Math.abs(heard[j] - want);
-      }
-    }
-    if (matched > best.matched || (matched === best.matched && off < best.off - 1e-9)) best = { shift, matched, off };
-  }
-  return { shift: Math.round(best.shift * 1000) / 1000, matched: best.matched / midiKicks.length };
-}

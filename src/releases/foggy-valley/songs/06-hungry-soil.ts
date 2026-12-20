@@ -8,6 +8,10 @@ export default defineSong({
   // The mp3's length: the timeline is drawn to it (npm test checks it against the mp3).
   length: '2:41',
   audio: '/audio/foggy-valley/06-hungry-soil.mp3',
+  // The drums file comes from FL Studio in 6/8 at 247, which writes 247 quarter notes a minute where
+  // the song has 247 eighths: its strikes come twice as fast as heard. At 123.5 they land where they
+  // are heard, the first at 0:13.1.
+  drums: { bpm: 123.5 },
   // Over the graveyard wall, looking down across the graves at the one still open (zones/Graveyard.tsx).
   view: { position: [43, 11, -955], target: [61, 8.2, -967], fov: 55 },
   // Colder and greyer than the meadow and the woods around it: the sun weaker, the fog closer.

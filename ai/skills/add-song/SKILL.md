@@ -15,7 +15,7 @@ Read `ai/knowledge/content-model.md` first.
    ```
    It picks the next track number and prints where the mp3 goes. If the track belongs earlier in the album, rename the file's number prefix; the link is the part after the number and does not change.
 
-3. **Audio.** The mp3 goes at `public/audio/<album>/<NN-slug>.mp3` with exactly that name. If the user gave a file with another name, copy it to that name. Uncomment the `audio:` line in the song file. Never put audio anywhere else. Set `length` to the mp3's length (`'3:42'`): the timeline draws each song as wide as it is long, and `npm test` fails when `length` and the mp3 differ by more than 2 seconds. `add-song` fills it in when the mp3 is already in place.
+3. **Audio.** The mp3 goes at `public/audio/<album>/<NN-slug>.mp3` with exactly that name. If the user gave a file with another name, copy it to that name. Uncomment the `audio:` line in the song file. Never put audio anywhere else. Set `length` to the mp3's length (`'3:42'`): the timeline draws each song as wide as it is long, and `npm test` fails when `length` and the mp3 differ by more than 2 seconds. `add-song` fills it in when the mp3 is already in place. Nothing else is needed for the world to answer the song: the workflow makes its envelope (`<NN-slug>.music.json`) from the mp3. To see that locally, run `npm run music <album>/<slug>` and commit the envelope with the mp3.
 
 4. **Texts and links.** Fill `tagline` and `links` from what the user gave. A link without `href` shows as a dimmed button, which is right for "coming soon".
 

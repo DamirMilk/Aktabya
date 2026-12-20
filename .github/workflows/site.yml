@@ -35,6 +35,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Makes the envelope (how far the world answers the song) of any mp3 that has none or a stale one.
+      # Not committed back. A song that cannot be analysed is a warning, never a failed deploy.
+      - run: npm run music
       - run: npm test
 
   deploy:
@@ -49,6 +52,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run music
 
       - uses: azure/login@v2
         with:

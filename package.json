@@ -13,7 +13,8 @@
     "sync-ai": "node scripts/sync-ai.mjs",
     "optimize-model": "node scripts/optimize-model.mjs",
     "bake-vat": "node scripts/bake-vat.mjs",
-    "snapshots": "node scripts/snapshots.mjs"
+    "snapshots": "node scripts/snapshots.mjs",
+    "music": "node scripts/music.mjs"
   },
   "dependencies": {
     "@fontsource-variable/anybody": "^5.3.1",

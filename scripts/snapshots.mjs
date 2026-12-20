@@ -1,14 +1,14 @@
 // npm run snapshots [slug ...]
 // Takes a still of each release's world from its album title view and saves it as
 // src/releases/<slug>/snapshot.jpg, the release's picture on the start page until it has a cover.jpg.
-// Builds the site, serves it, and drives Chrome over its DevTools protocol (no extra packages).
+// Builds the site, serves it, and drives Chrome over its DevTools protocol (scripts/chrome.mjs).
 // Chrome is found in the usual places; set CHROME to its path otherwise. Software WebGL is slow: it
 // waits until the world has been quiet (nothing building, compiling or uploading) for a few seconds,
 // at most SNAPSHOT_WAIT seconds (default 180) per world.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { findChrome, openChrome, sleep } from './chrome.mjs';
 
 const root = join(import.meta.dirname, '..');
 const releases = join(root, 'src', 'releases');
@@ -26,20 +26,11 @@ if (!slugs.length) {
   process.exit(1);
 }
 
-const chromePath = [
-  process.env.CHROME,
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/chromium',
-].find((p) => p && existsSync(p));
-if (!chromePath) {
+if (!findChrome()) {
   console.error('Chrome not found. Set CHROME to its path.');
   process.exit(1);
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const vite = (args) => [process.execPath, [join(root, 'node_modules', 'vite', 'bin', 'vite.js'), ...args], { cwd: root }];
 
 console.log('Building the site...');
@@ -52,22 +43,10 @@ const server = spawn(...vite(['preview', '--port', String(PORT), '--strictPort']
 let serverLog = '';
 server.stdout.on('data', (d) => (serverLog += d));
 server.stderr.on('data', (d) => (serverLog += d));
-const profile = mkdtempSync(join(tmpdir(), 'aktabya-snapshots-'));
-const chrome = spawn(chromePath, [
-  '--headless=new',
-  '--remote-debugging-port=9334',
-  `--user-data-dir=${profile}`,
-  '--use-angle=swiftshader',
-  '--enable-unsafe-swiftshader',
-  '--no-first-run',
-  '--mute-audio',
-  'about:blank',
-]);
-
+let chrome;
 const stop = () => {
-  chrome.kill();
+  chrome?.close();
   server.kill();
-  setTimeout(() => rmSync(profile, { recursive: true, force: true }), 1000);
 };
 
 try {
@@ -79,35 +58,8 @@ try {
   }
   if (!up) throw new Error(`The preview server did not start:\n${serverLog}`);
 
-  let page;
-  for (let i = 0; i < 100 && !page; i++) {
-    await sleep(200);
-    page = await fetch('http://127.0.0.1:9334/json')
-      .then((r) => r.json())
-      .then((targets) => targets.find((t) => t.type === 'page'))
-      .catch(() => undefined);
-  }
-  if (!page) throw new Error('Chrome did not start.');
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => {
-    ws.addEventListener('open', resolve);
-    ws.addEventListener('error', reject);
-  });
-  let id = 0;
-  const waiting = new Map();
-  ws.addEventListener('message', (e) => {
-    const m = JSON.parse(e.data);
-    if (m.id && waiting.has(m.id)) {
-      waiting.get(m.id)(m);
-      waiting.delete(m.id);
-    }
-  });
-  const send = (method, params = {}) =>
-    new Promise((resolve) => {
-      const i = ++id;
-      waiting.set(i, resolve);
-      ws.send(JSON.stringify({ id: i, method, params }));
-    });
+  chrome = await openChrome({ port: 9334, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio'] });
+  const { send } = chrome;
   await send('Emulation.setDeviceMetricsOverride', { width: SIZE, height: SIZE, deviceScaleFactor: 1, mobile: false });
 
   for (const slug of slugs) {
@@ -138,7 +90,6 @@ try {
     writeFileSync(file, Buffer.from(shot.result.data, 'base64'));
     console.log(`${slug}: saved ${file}`);
   }
-  ws.close();
 } catch (error) {
   console.error(error.message ?? error);
   process.exitCode = 1;

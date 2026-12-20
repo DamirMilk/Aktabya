@@ -93,6 +93,7 @@ ol {
 }
 
 .header nav {
+  flex: none;
   display: flex;
   gap: 1.75rem;
   font-size: 0.9375rem;
@@ -122,6 +123,8 @@ ol {
   flex-direction: column;
   align-items: flex-start;
   gap: 0.25rem;
+  min-width: 0;
+  margin-right: 1.5rem;
 }
 
 .band {
@@ -129,25 +132,37 @@ ol {
   line-height: 1;
 }
 
-/* The world you are in, small under the band's name. */
+/* The world you are in, small under the band's name. A long name ends in "…" rather than push the buttons. */
 .album-name {
+  max-width: 100%;
+  overflow: hidden;
   font-size: 0.8125rem;
   line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   opacity: 0.8;
 }
 
 /* Titles */
 
+/* Every title: never wider than the screen word by word (--fit), a long one in about two lines (--fit-all,
+   down to 1.75rem), and at most --size. */
 .lettering {
-  font-size: min(calc(var(--fit) * (1vw - 0.08rem)), clamp(3.25rem, 10.5vw, 10rem));
+  --size: clamp(2.75rem, 6.5vw, 6.25rem);
+  font-size: min(calc(var(--fit) * (1vw - 0.08rem)), max(1.75rem, min(calc(var(--fit-all) * (1vw - 0.08rem)), var(--size))));
   line-height: 0.95;
   /* The font's descenders (g, y, p) reach a third of an em below the line: room for them above the tagline. */
   padding-bottom: 0.22em;
 }
 
-/* A song's title: about half an album's. */
+/* A song's title: about 60% of an album's. */
 .lettering[data-size='song'] {
-  font-size: min(calc(var(--fit) * (1vw - 0.08rem)), clamp(2.25rem, 5vw, 4.75rem));
+  --size: clamp(2rem, 4vw, 3.75rem);
+}
+
+/* The band's name on the start page: one short word, as big as before. */
+.lettering[data-size='band'] {
+  font-size: min(calc(var(--fit) * (1vw - 0.08rem)), clamp(3.25rem, 10.5vw, 10rem));
 }
 
 .lettering .word {

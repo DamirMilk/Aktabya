@@ -31,7 +31,7 @@ export function Start({ band, stops, soundOn, onSound, onChoose }: Props) {
   return (
     <div className="start">
       <div className="start-inner">
-        <Lettering as="h1" text={band.name} visible={shown} />
+        <Lettering as="h1" text={band.name} visible={shown} size="band" />
         <p>{band.intro}</p>
         <div className="start-actions">
           <button className="button" onClick={() => onChoose(null)}>

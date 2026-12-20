@@ -36,7 +36,7 @@ export const atmosphereUniforms = {
   uReact: { value: new THREE.Vector4() },
   /**
    * The kicks, at the world's strengths: how far they push the trees (at the camera), the fog holes'
-   * threshold in the noise (0: no holes), which accent opened them.
+   * threshold in the noise (0: no holes), where the holes are, how much fog they take away.
    */
   uKick: { value: new THREE.Vector4() },
   /** The last KICK_SLOTS kicks, newest first: seconds since each (99 for none)... */
@@ -50,11 +50,12 @@ export const atmosphereUniforms = {
 };
 
 /**
- * The fog's holes (`haze`, punched by every kick): the noise's size in the world (1 / metres), the
- * share of the fog they clear when fully open (a kick of strength 1 at fog 1; less open, as much less),
- * how soft their edges are, and how much fog they take away.
+ * The fog's holes (`haze`, punched by the kicks): the noise's size in the world (1 / metres), the share
+ * of the fog they cover when fully open, how soft their edges are, and how much fog they take away
+ * there. Both the share and the depth follow how much the kicks have cleared (their velocity): a soft
+ * kick makes small, faint holes, a hard one large, clear ones.
  */
-export const HOLES = { scale: 1 / 40, cover: 0.35, soft: 0.1, depth: 0.85 };
+export const HOLES = { scale: 1 / 40, cover: 0.5, soft: 0.1, depth: 0.9 };
 
 /**
  * The hole noise's value above which 0%, 5%, ... 50% of the fog lies, sampled from the shader's own
@@ -144,7 +145,7 @@ vec3 haze(vec3 color, vec3 ray){
   if (uKick.y > 0.) {
     vec3 q = (cameraPosition + ray) * ${HOLES.scale.toFixed(5)} + uKick.z * vec3(7.31, 3.17, 5.13) + vec3(uTime * .02, 0., uTime * .012);
     float n = vnoise(q) * .65 + vnoise(q * 2.3 + 11.) * .35;
-    amount *= 1. - ${HOLES.depth.toFixed(3)} * smoothstep(uKick.y - ${(HOLES.soft / 2).toFixed(3)}, uKick.y + ${(HOLES.soft / 2).toFixed(3)}, n);
+    amount *= 1. - uKick.w * smoothstep(uKick.y - ${(HOLES.soft / 2).toFixed(3)}, uKick.y + ${(HOLES.soft / 2).toFixed(3)}, n);
   }
   return mix(color, skyColor(normalize(vec3(d.x, max(d.y, 0.), d.z))), 1. - exp(-amount));
 }
@@ -221,7 +222,7 @@ export function applyMusic(music: MusicValues, react: Reaction | undefined, stil
   u.uHit.value = music.hit * motion;
   u.uReact.value.set(fog, motion, 0, 0);
   const open = music.fog * fog;
-  u.uKick.value.set(music.sway * motion, open > 0.01 ? holeEdge(open * HOLES.cover) : 0, music.fogSeed, 0);
+  u.uKick.value.set(music.sway * motion, open > 0.005 ? holeEdge(open * HOLES.cover) : 0, music.fogSeed, HOLES.depth * Math.sqrt(open));
   for (let k = 0; k < KICK_SLOTS; k++) {
     const kick = music.kicks[k];
     u.uKickAges.value[k] = kick && motion ? kick.age : 99;

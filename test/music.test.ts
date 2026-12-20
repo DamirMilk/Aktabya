@@ -5,7 +5,7 @@ import * as m from '../scripts/music-analysis.mjs';
 import { analysisHash, drumsHash, fileHash, isCurrent, readEnvelope, songsWithAudio, sourceHash } from '../scripts/music-files.mjs';
 import { mp3Seconds } from '../scripts/mp3-length.mjs';
 import {
-  ATTACK, CYMBAL_WEIGHT, decode, faded, FOG_BAR, FOG_CLOSE, fogAt, GATE_SECONDS, HIT_ATTACK, HIT_DECAY, hitAt, KICK_SLOTS, QUAKE_SECONDS,
+  ATTACK, CYMBAL_WEIGHT, decode, faded, cleared, FOG_HOLD, FOG_RECOVER, fogAt, GATE_SECONDS, HIT_ATTACK, HIT_DECAY, hitAt, KICK_SLOTS, QUAKE_SECONDS,
   quakeAt, ringingAt, sample, SILENT, stepGate, stilled, SWAY_SECONDS, swayAt, swing, valuesAt,
   type Envelope,
 } from '../src/engine/music.ts';
@@ -268,14 +268,23 @@ test('a kick throws a tree at once: out to 1 within ATTACK, back past rest, sett
   assert.equal(swayAt(beating, 10.26), swayAt(kickOnly, 10.26), 'the trees answer only kicks');
 });
 
-test('every kick punches the fog open at once, as far as it is strong, closing over FOG_CLOSE', () => {
-  assert.equal(fogAt(beating, 9.999).open > 0.5, false);
-  assert.ok(Math.abs(fogAt(beating, 10 + ATTACK).open - 0.9 * Math.exp(-ATTACK / FOG_CLOSE)) < 1e-6, 'open within ATTACK');
-  assert.ok(Math.abs(fogAt(beating, 10.5 + ATTACK).open - 0.5 * Math.exp(-ATTACK / FOG_CLOSE)) < 1e-3, 'every kick, not only the loud ones');
-  assert.ok(fogAt(beating, 10.4).open < 0.9 * Math.exp(-0.4 / FOG_CLOSE) + 1e-6, 'closing again');
-  assert.ok(fogAt(beating, 10.25 + ATTACK).open < 0.9 * Math.exp(-0.25 / FOG_CLOSE) + 1e-3, 'a cymbal does not open it');
-  assert.equal(fogAt(beating, 10.1).seed, fogAt(beating, 10.4).seed);
-  assert.notEqual(fogAt(beating, 0.1).seed, fogAt(beating, FOG_BAR * 0.5 + 0.1).seed, 'the holes move on every FOG_BAR kicks');
+test('a kick clears the fog at once, by its velocity; the fog comes back slowly', () => {
+  assert.equal(cleared(0), 0);
+  assert.equal(cleared(ATTACK), 1, 'all of it within ATTACK');
+  assert.equal(cleared(FOG_HOLD), 1, 'held');
+  assert.ok(cleared(FOG_HOLD + FOG_RECOVER * 0.2) > 0.85, 'coming back slowly at first');
+  assert.equal(cleared(FOG_HOLD + FOG_RECOVER), 0);
+  const one = (v: number) => envelope(new Array(200).fill(0), [], [], [[1, v]]);
+  assert.ok(Math.abs(fogAt(one(0.9), 1 + ATTACK).open - 0.9) < 1e-6, 'a hard kick clears a lot');
+  assert.ok(Math.abs(fogAt(one(0.3), 1 + ATTACK).open - 0.3) < 1e-6, 'a soft one a little');
+  assert.equal(fogAt(one(0.9), 0.99).open, 0, 'nothing before the kick');
+  // On the beat, every kick clears further on top of what is still clear, never past all of it.
+  let before = fogAt(beating, 10.49).open;
+  const after = fogAt(beating, 10.5 + ATTACK).open;
+  assert.ok(after > before, 'the next kick shows');
+  assert.ok(after < 1);
+  for (let t = 5; t < 25; t += 0.5) assert.ok(fogAt(beating, t + 0.25 + ATTACK).open <= fogAt(beating, t + 0.25).open + 1e-9, 'a cymbal does not clear it');
+  assert.equal(fogAt(beating, 12.3).seed, 0, 'the holes stay in place');
 });
 
 test('the shaders get the last few strokes, newest first, cymbals lighter', () => {

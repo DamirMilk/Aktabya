@@ -47,8 +47,6 @@ export interface Envelope {
   strokeStrengths: Float32Array;
   /** 1 for a kick, 0 for a cymbal. */
   strokeKick: Uint8Array;
-  /** How many kicks there have been up to and including each stroke. */
-  strokeKicks: Uint32Array;
 }
 
 export type Curve = 'energy' | 'swell' | 'low' | 'air';
@@ -78,9 +76,9 @@ export interface MusicValues {
   quake: Quake | null;
   /** How far the strokes throw the trees at the camera right now (it swings back past rest). */
   sway: number;
-  /** How open the fog's holes are, 0 to 1. */
+  /** How much of the fog the kicks have cleared right now, 0 to 1: how large and how clear its holes are. */
   fog: number;
-  /** Where the holes are: it moves on every FOG_BAR kicks. */
+  /** Where the holes are (0: they stay in place, growing and shrinking). */
   fogSeed: number;
   /** The latest strokes, newest first, for the trees and the water. */
   kicks: Stroke[];
@@ -132,10 +130,10 @@ export const SWAY_DAMPING = 0.45;
 /** Seconds after which a stroke no longer moves the trees. */
 export const SWAY_SECONDS = 1.5;
 
-/** Seconds over which a kick's holes in the fog close again (to a third). */
-export const FOG_CLOSE = 0.3;
-/** The holes stay in the same places for this many kicks, then move. */
-export const FOG_BAR = 8;
+/** Seconds the fog stays cleared after a kick, before it starts coming back. */
+export const FOG_HOLD = 0.15;
+/** Seconds it then takes to come back: slowly at first, heavy, then settling. */
+export const FOG_RECOVER = 2.5;
 
 /** Seconds a stroke's rings spread on the water. */
 export const RING_SECONDS = 1.5;
@@ -161,7 +159,6 @@ export function decode(file: MusicFile): Envelope {
     strokeTimes: Float64Array.from(strokes, (k) => k[0]),
     strokeStrengths: Float32Array.from(strokes, (k) => k[1]),
     strokeKick: Uint8Array.from(strokes, (k) => k[2]),
-    strokeKicks: Uint32Array.from(strokes, ((n) => (k: readonly [number, number, number]) => (n += k[2]))(0)),
   };
 }
 
@@ -237,17 +234,23 @@ export function swayAt(e: Envelope, seconds: number): number {
   return sway;
 }
 
-/** The fog's holes at `seconds`: punched open by each kick, as far as it is strong, closing over FOG_CLOSE. */
+/** What is left of one kick's clearing `age` seconds after it: all of it at once, held, then the fog returns. */
+export const cleared = (age: number) =>
+  age <= 0 ? 0 : struck(age) * (1 - smoothstep(Math.min(1, Math.max(0, (age - FOG_HOLD) / FOG_RECOVER))));
+
+/**
+ * How much of the fog the kicks have cleared at `seconds`. Each kick clears as much as its velocity, at
+ * once, on top of what the kicks before it left clear (so every kick shows, and the fog never clears
+ * past all of it); then the fog comes back over FOG_RECOVER.
+ */
 export function fogAt(e: Envelope, seconds: number): { open: number; seed: number } {
-  let open = 0;
-  const last = lastStroke(e, seconds);
-  for (let i = last; i >= 0; i--) {
+  let fog = 1;
+  for (let i = lastStroke(e, seconds); i >= 0; i--) {
     const age = seconds - e.strokeTimes[i];
-    if (age > FOG_CLOSE * 5) break;
-    if (e.strokeKick[i]) open = Math.max(open, e.strokeStrengths[i] * struck(age) * Math.exp(-age / FOG_CLOSE));
+    if (age > FOG_HOLD + FOG_RECOVER) break;
+    if (e.strokeKick[i]) fog *= 1 - e.strokeStrengths[i] * cleared(age);
   }
-  // Counted in kicks, so the holes move on every FOG_BAR of them.
-  return { open, seed: last < 0 ? 0 : Math.floor(e.strokeKicks[last] / FOG_BAR) };
+  return { open: 1 - fog, seed: 0 };
 }
 
 /** The last KICK_SLOTS strokes still moving something (younger than SWAY_SECONDS), newest first. */

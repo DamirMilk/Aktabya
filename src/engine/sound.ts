@@ -1,4 +1,6 @@
 import type { Playback } from './journey';
+import { faded, SILENT, stepGate, valuesAt, type MusicValues } from './music';
+import { musicOf } from './musicFiles';
 import { audioUrl, isOut } from './releases';
 import { DEFAULT_SECONDS, secondsOf } from './timeline';
 import type { Ambience, SongStop, Stop } from './types';
@@ -17,6 +19,8 @@ export interface Levels {
   focus(): { index: number; song: number } | null;
   /** Where that song is, while it plays. */
   playback(p: Playback | null): void;
+  /** How far the world answers the song being heard (its envelope at this moment, gated). */
+  hear(values: MusicValues): void;
   /** A song reached its end. True if the journey takes it from there (moves on to the next song). */
   songEnded(index: number, song: number): boolean;
   /** The visitor paused: songs hold where they are. */
@@ -59,6 +63,13 @@ const AMBIENCE = Math.sqrt(0.3);
  * level squared), it sounded like a slow start and a cliff going out, and silence then a surge coming in.
  */
 const DUCK_DB = 45;
+
+/**
+ * Seconds the world's reaction is moved against what the browser says comes out of the speakers:
+ * positive makes it come earlier. Found by eye with [ and ] in `npm run dev` (see musicMeter.ts),
+ * for when the browser's own output latency is wrong.
+ */
+export const SYNC_SECONDS = 0;
 
 /** The longest step the song clock takes at once, in seconds: a long stall still counts, a sleeping laptop does not. */
 const MAX_STEP = 5;
@@ -129,6 +140,9 @@ class Sound {
 
   init(stops: Stop[]) {
     this.stops = stops;
+    // Other releases: an index from the old list would make another world answer the fading song.
+    this.gate = 0;
+    this.heard = SILENT;
     // Called again for other releases; one listener is enough.
     if (this.listening) return;
     this.listening = true;
@@ -193,6 +207,39 @@ class Sound {
     }
     if (this.ctx && this.enabled) this.updateChannels(levels, dt);
     this.updatePosition(levels, dt);
+    this.updateMusic(levels, dt);
+  }
+
+  /** The reaction comes in and settles over GATE_SECONDS (see music.ts). */
+  private gate = 0;
+  /** In `npm run dev` only: a further shift of the reaction, set with [ and ] (seconds, + earlier). */
+  sync = 0;
+  /** The envelope's values when the song was last heard; held while the gate lets them settle. */
+  private heard: MusicValues = SILENT;
+
+  /**
+   * The world answers only the song being heard: sound on, its mp3 playing (not paused, ended or
+   * failed) and its envelope loaded. Read at what comes out of the speakers, not what is sent:
+   * `currentTime` runs ahead of them by the output latency (150-250 ms on Bluetooth), and a crow that
+   * rises before its bang looks wrong.
+   */
+  private updateMusic(levels: Levels, dt: number) {
+    const focus = levels.focus();
+    const stop = focus && this.stops[focus.index];
+    const song = stop?.songs[focus!.song];
+    const key = song ? `${stop!.slug}/${song.slug}` : '';
+    const envelope = key ? musicOf(key) : undefined;
+    const audio = key ? this.channels.get(key)?.audio : undefined;
+    const heard = !!envelope && !!audio && this.enabled && !audio.paused && !audio.ended && !audio.error;
+    if (heard) {
+      const latency = this.ctx ? this.ctx.outputLatency || this.ctx.baseLatency || 0 : 0;
+      this.heard = valuesAt(envelope, focus!.index, Math.max(0, audio.currentTime - latency + SYNC_SECONDS + this.sync));
+    } else if (this.heard.quake || this.heard.kicks.length) {
+      // Held while the gate lets the world settle; nothing new rings or quakes meanwhile.
+      this.heard = { ...this.heard, quake: null, kicks: [] };
+    }
+    this.gate = stepGate(this.gate, heard, dt);
+    levels.hear(faded(this.heard, this.gate));
   }
 
   /** How far the ambience has made way for a song: 0 not at all, 1 silent. null: jump to where it should be. */

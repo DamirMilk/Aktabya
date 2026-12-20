@@ -7,6 +7,8 @@ src/releases/foggy-valley/        folder name = album slug = link #foggy-valley
   release.ts                      defineRelease({...})
   Scene.tsx                       default export: the 3D world
   songs/01-arrival.ts             defineSong({...}); 01 = track number, arrival = link #foggy-valley/arrival
+  songs/01-arrival.drums.mid      optional: the song's strikes, from the DAW (the world's rhythm, see Reacting to music)
+  songs/01-arrival.music.json     made by `npm run music` (and in CI): the song's envelope, read by the site
   cover.jpg                       optional: the band's artwork on the start page, square (.png, .webp too)
   snapshot.jpg                    still of the world, `npm run snapshots`; the start page's cover until there is a cover.jpg
 public/audio/foggy-valley/01-arrival.mp3
@@ -34,6 +36,7 @@ Texts (`title`, `type` single|ep|lp, `date`, `tagline`, `links`), looks (`ink`, 
 Titles have no per-album look: the band name and every album and song title are set in the band's own font, Aktabya (`public/fonts/`, built by `tools/font/`). Damir chose one lettering for all worlds on 2026-12-20; the old `lettering` width and weight are gone.
 
 - `pace` scales all of the world's scrolling: 1 normal, below 1 less, above 1 more. Foggy Valley uses 0.85, because twelve songs and 23 `via` points made 36 screens.
+- `react` (`{ fog, motion }`, each 0 to 1, default none): how much the world answers its songs' strikes. `fog`: each strike pushes the fog in a puff; `motion`: the pines are thrown apart, rings spread on water. Foggy Valley has both at 1.
 - `atmosphere.fog.base` is the height where the fog is at full `density`; it thins with `height` above it and thickens below. Default 0. Worlds that climb move it up per song (see Song).
 
 ## Song (`Song`)
@@ -43,6 +46,7 @@ Titles have no per-album look: the band name and every album and song title are 
 - `atmosphere` changes the album's light and air at this song, only what it names (`{ fog: { base: 145 }, sun: { color: '#efc4a0' } }`). It blends with the stops around it as the camera moves, so neighbouring songs should not differ wildly. Use it to keep the fog with a camera that climbs, and to move the light along an album (Foggy Valley goes from morning to dusk to cold blue to a low sun above the clouds).
 - `ink` is the text colour at this song, where the album's would not read against the place: light ink for a dark song. Check the contrast behind the title (at least 4.5 to 1); in Foggy Valley the woods, the chapel and the gorge need it.
 
+- `drums` (`{ bpm, firstNote }`): how the song's `.drums.mid` sits on its mp3, when the file's own tempo or start is off: `bpm` replaces the file's tempo, `firstNote` is where its first strike falls in the song (seconds). Hungry Soil has `bpm: 123.5` (FL Studio writes its 6/8 at 247 as 247 quarter notes, see gotchas).
 - A song with a future `date` shows "Out <date>" and its audio does not play.
 - A song without `view` is placed on the straight line between the stops around it, evenly spaced (`fillViews` in `layout.ts`). Fine to start with; straight lines can pass through hills, so place it properly before release.
 
@@ -75,3 +79,12 @@ src/releases/foggy-valley/
 ```
 
 A new stop is a song (`add-song`), a `view` and `via`, a zone file, and a line in `PLACES` in `Scene.tsx` with its centre and reach.
+
+## Reacting to music
+
+Damir's rules (2026-12-20): the world answers only the rhythm, the strikes he chooses, at once (within 10 ms of being heard), never the loudness, never the light, and no colour changes. There is no flash limit: he rejected the 3% rule and WCAG; the visitor's reduced-motion setting still turns it all off.
+
+- **The strikes come from a MIDI file per song**, `songs/<NN-slug>.drums.mid`, exported from the project the mp3 was bounced from. Its markers are the strikes when it has any (name `110` = strength 110 of 127, `110 4` = the fog back over 4 s); otherwise its notes: General MIDI kicks 35/36 are strikes (Damir moved Hungry Soil's pivotal snares onto 36), cymbals (42, 44, 46, 49, 51...) ring the water. Velocity is the strength; a note's length times 10 (`FOG_LENGTH`) is how long the fog takes to come back. A song without the file does not move its world.
+- **What a strike does** (`src/engine/music.ts`, `atmosphere.ts`, `kit/Pines.tsx`, `kit/Water.tsx`): a puff in the fog in front of the camera, pushed out fast then slowing, the middle thinned and a denser ring travelling outward, the drift banks sliding away, then flowing back (`PUFF`: reach 12-150 m and thinning 50-80% with velocity to the fourth power); the pines thrown apart away from the listener and springing back (kicks only); rings on water (kicks and cymbals).
+- `npm run music` reads the file into the envelope and prints the strikes and where they fall in the song. Tuning numbers: `PUFF` in `atmosphere.ts`, `FOG_LENGTH` and `SWAY_*` in `music.ts`, `PINE_SWAY` in `Pines.tsx`.
+

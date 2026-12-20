@@ -29,5 +29,8 @@ export default defineRelease({
   pace: 0.85,
 
   sound: { ambience: 'wind' },
+  // While a song plays, at every stroke of the kick drum: holes punched in the fog, the pines thrown
+  // outwards, rings on the river; cymbals shake the pines and ring the river lightly.
+  react: { fog: 1, motion: 1 },
   scene: () => import('./Scene'),
 });

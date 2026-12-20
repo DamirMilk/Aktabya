@@ -105,6 +105,28 @@ export interface Song {
   atmosphere?: AtmosphereChange;
   /** Colour of the text at this song, where the album's would not read: light ink for a dark place. */
   ink?: string;
+  /** false: the camera ignores the quakes `npm run music` found in this song (where it picked wrong). */
+  quakes?: false;
+  /**
+   * How the song's drums file (`<NN-slug>.drums.mid`) lines up with its mp3, when it was exported from
+   * another project or at another tempo: `bpm`, the song's own tempo (the file's tempo is replaced by
+   * it), and `firstNote`, where the drum part's first note falls in the song, in seconds. Run
+   * `npm run music` after changing either.
+   */
+  drums?: { bpm?: number; firstNote?: number };
+}
+
+/**
+ * How much a world answers the kicks of its songs while they play, each 0 (not at all, the default)
+ * to 1. Movement and fog only: the light never reacts and no colour changes.
+ */
+export interface Reaction {
+  /** Holes in the fog that open on the song's accents (its strongest kicks) and fill in again. */
+  fog?: number;
+  /** What every kick moves: pines swing, rings spread on water. */
+  motion?: number;
+  /** The camera, only at the rare strong sub-bass quakes, and only by a fraction of a degree. */
+  camera?: number;
 }
 
 /** An album (or EP, or single): one world, with its songs as stops inside it. */
@@ -131,6 +153,8 @@ export interface Release {
     /** Generated background under the songs, no file needed. */
     ambience?: Ambience;
   };
+  /** How much the world answers its songs while they are heard. Leave out and it does not react. */
+  react?: Reaction;
   /** The 3D scene: () => import('./Scene') */
   scene: () => Promise<{ default: ComponentType }>;
 }

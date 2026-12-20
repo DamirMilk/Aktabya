@@ -53,7 +53,7 @@ ${
 
 writeFileSync(join(songs, `${name}.ts`), file);
 console.log(`Created src/releases/${album}/songs/${name}.ts
-${hasAudio ? `Uses public${audio}.` : `No audio yet: put the mp3 at public${audio} and uncomment the audio line.`}
+${hasAudio ? `Uses public${audio}. To see the world answer it locally: npm run music ${album}/${slug}` : `No audio yet: put the mp3 at public${audio} and uncomment the audio line.`}
 
 It is on the site now: npm run dev, then open /#${album}/${slug}
 Push to main and the deploy workflow publishes it.`);

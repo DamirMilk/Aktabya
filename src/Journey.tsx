@@ -288,8 +288,14 @@ export function Journey({ band, stops: all }: { band: Band; stops: Stop[] }) {
     if (!import.meta.env.DEV) return;
     let remove = () => {};
     let cancelled = false;
-    void import('./engine/freeCamera').then((m) => {
-      if (!cancelled) remove = m.installFreeCamera();
+    void Promise.all([import('./engine/freeCamera'), import('./engine/musicMeter')]).then(([camera, meter]) => {
+      if (cancelled) return;
+      const removeCamera = camera.installFreeCamera();
+      const removeMeter = meter.installMusicMeter();
+      remove = () => {
+        removeCamera();
+        removeMeter();
+      };
     });
     return () => {
       cancelled = true;

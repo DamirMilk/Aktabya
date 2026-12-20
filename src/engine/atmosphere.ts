@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { Mood } from './mood';
+import type { MusicValues } from './music';
+import type { Reaction } from './types';
 
 /**
  * The trick that makes a world feel like one place: fog takes its colour from the sky
@@ -26,7 +28,22 @@ export const atmosphereUniforms = {
   uClouds: { value: 0 },
   uDisc: { value: 1 },
   uTime: { value: 0 },
+  /** The song being heard, for the world it belongs to: energy, swell, low, air (0 to 1). Zero elsewhere. */
+  uMusic: { value: new THREE.Vector4() },
+  /** A hit's rise and fall, 0 to 1. */
+  uHit: { value: 0 },
+  /** The world's strengths (`Release.react`): glow, motion, unused, unused. */
+  uReact: { value: new THREE.Vector4() },
 };
+
+/**
+ * The music uniforms alone, for vertex shaders that move things with the music (fragment shaders get
+ * them with atmosphereGLSL; never include both in one shader stage).
+ */
+export const musicGLSL = /* glsl */ `
+uniform vec4 uMusic, uReact;
+uniform float uHit;
+`;
 
 export const noiseGLSL = /* glsl */ `
 // One random value per whole-number cell. Integers, because float hashes round differently
@@ -51,6 +68,7 @@ float fbm(vec3 p){ float a = .5, s = 0.; for(int i=0;i<5;i++){ s += a*vnoise(p);
 export const atmosphereGLSL = /* glsl */ `
 uniform vec3 uZenith, uHorizon, uGround, uSunColor, uSunDir;
 uniform float uSunGlow, uSkyFalloff, uFogDensity, uFogFalloff, uFogBase, uFogDrift, uTime;
+${musicGLSL}
 ${noiseGLSL}
 vec3 skyColor(vec3 d){
   vec3 far = d.y > 0. ? uZenith : uGround;
@@ -131,4 +149,21 @@ export function applyAtmosphere(m: Mood, time: number): void {
   u.uFogBase.value = m.base;
   u.uFogDrift.value = m.drift;
   u.uTime.value = time;
+}
+
+/**
+ * The music for the world about to be drawn: what it hears (SILENT unless the song is its own) at its
+ * own strengths. A world without `react` gets nothing. `still` (reduced motion) turns off movement.
+ */
+export function applyMusic(music: MusicValues, react: Reaction | undefined, still: boolean): void {
+  const u = atmosphereUniforms;
+  if (!react) {
+    u.uMusic.value.set(0, 0, 0, 0);
+    u.uHit.value = 0;
+    u.uReact.value.set(0, 0, 0, 0);
+    return;
+  }
+  u.uMusic.value.set(music.energy, music.swell, music.low, music.air);
+  u.uHit.value = still ? 0 : music.hit;
+  u.uReact.value.set(react.glow ?? 0, still ? 0 : (react.motion ?? 0), 0, 0);
 }

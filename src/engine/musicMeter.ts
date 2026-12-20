@@ -1,0 +1,66 @@
+import { journey } from './journey';
+
+/**
+ * In development, M shows what the world hears from its song: five small bars (energy, swell, low,
+ * air, hit) in a corner, and which world they are for. Read from `journey.music`, after the gate.
+ */
+const NAMES = ['energy', 'swell', 'low', 'air', 'hit'] as const;
+
+export function installMusicMeter(): () => void {
+  let box: HTMLDivElement | null = null;
+  let frame = 0;
+  const bars: HTMLDivElement[] = [];
+  let label: HTMLDivElement;
+
+  const draw = () => {
+    const m = journey.music;
+    NAMES.forEach((name, i) => (bars[i].style.width = `${Math.round(m[name] * 100)}%`));
+    const world = journey.stops[m.index]?.slug ?? 'none';
+    label.textContent = `music: ${world}${m.quake ? `  quake ${m.quake.strength.toFixed(2)}` : ''}`;
+    frame = requestAnimationFrame(draw);
+  };
+
+  const show = () => {
+    box = document.createElement('div');
+    box.style.cssText =
+      'position:fixed;left:12px;bottom:12px;z-index:100;width:180px;padding:8px;font:11px/1.4 monospace;color:#eee;background:rgba(0,0,0,.6);pointer-events:none';
+    label = document.createElement('div');
+    box.append(label);
+    for (const name of NAMES) {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:center;gap:6px';
+      const text = document.createElement('span');
+      text.style.width = '44px';
+      text.textContent = name;
+      const track = document.createElement('div');
+      track.style.cssText = 'flex:1;height:6px;background:rgba(255,255,255,.15)';
+      const bar = document.createElement('div');
+      bar.style.cssText = 'height:100%;width:0;background:#eee';
+      track.append(bar);
+      row.append(text, track);
+      box.append(row);
+      bars.push(bar);
+    }
+    document.body.append(box);
+    draw();
+  };
+
+  const hide = () => {
+    cancelAnimationFrame(frame);
+    box?.remove();
+    box = null;
+    bars.length = 0;
+  };
+
+  const down = (e: KeyboardEvent) => {
+    if (e.code !== 'KeyM' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target instanceof HTMLElement && e.target.closest('input, textarea')) return;
+    if (box) hide();
+    else show();
+  };
+  addEventListener('keydown', down);
+  return () => {
+    removeEventListener('keydown', down);
+    hide();
+  };
+}

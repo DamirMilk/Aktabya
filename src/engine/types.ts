@@ -105,6 +105,27 @@ export interface Song {
   atmosphere?: AtmosphereChange;
   /** Colour of the text at this song, where the album's would not read: light ink for a dark place. */
   ink?: string;
+  /** false: the camera ignores the quakes `npm run music` found in this song (where it picked wrong). */
+  quakes?: false;
+}
+
+/**
+ * How much a world answers its songs while they play, each 0 (not at all, the default) to 1. Only
+ * brightness, density and movement: the music never changes a colour.
+ */
+export interface Reaction {
+  /** Sun and sky glow on the song's loudness. */
+  light?: number;
+  /** Fog: thinner as the song opens up, drifting with its phrases. */
+  air?: number;
+  /** Glows (lanterns, lit windows) and light shafts. */
+  glow?: number;
+  /** Mist, smoke, flowing fog, the cloud sea, birds: each kit piece's own `react` says on what. */
+  motion?: number;
+  /** Exposure and grain of the whole picture. */
+  picture?: number;
+  /** The camera, only at the rare strong sub-bass quakes, and only by a fraction of a degree. */
+  camera?: number;
 }
 
 /** An album (or EP, or single): one world, with its songs as stops inside it. */
@@ -133,6 +154,8 @@ export interface Release {
     /** Generated background under the songs, no file needed. */
     ambience?: Ambience;
   };
+  /** How much the world answers its songs while they are heard. Leave out and it does not react. */
+  react?: Reaction;
   /** The 3D scene: () => import('./Scene') */
   scene: () => Promise<{ default: ComponentType }>;
 }

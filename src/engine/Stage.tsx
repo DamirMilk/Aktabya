@@ -3,10 +3,12 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import releaseModels from 'virtual:release-models';
 import { isBuilding } from '../kit/buildQueue';
-import { applyAtmosphere, noiseGLSL } from './atmosphere';
+import { applyAtmosphere, applyMusic, noiseGLSL } from './atmosphere';
 import { sampleCamera } from './cameraPath';
 import { freeCamera } from './freeCamera';
 import { journey, useJourney, type LiveWorld } from './journey';
+import { SILENT } from './music';
+import { loadMusic } from './musicFiles';
 import { clamp } from './route';
 import { sound } from './sound';
 import { transitions } from './transitions';
@@ -235,6 +237,7 @@ function Compositor() {
       if (world) {
         if (side) placeCamera(world, index, aspect, side);
         applyAtmosphere(mood, journey.time);
+        applyMusic(journey.music.index === index ? journey.music : SILENT, world.stop.react, journey.reducedMotion);
         if (journey.moods[index].length > 1) lightWorld(world, mood);
         gl.render(world.scene, world.camera);
       } else {
@@ -303,6 +306,7 @@ export function Stage({ stops }: { stops: Stop[] }) {
   useEffect(() => {
     const order = [active, ...live.filter((i) => i !== active)];
     keepModels(order.flatMap((i) => releaseModels[stops[i]?.slug] ?? []));
+    loadMusic(live.map((i) => stops[i].slug));
   }, [indexes, stops]);
   return (
     <>

@@ -4,6 +4,10 @@ import { readFileSync } from 'node:fs';
 import * as m from '../scripts/music-analysis.mjs';
 import { analysisHash, fileHash, isCurrent, readEnvelope, songsWithAudio, sourceHash } from '../scripts/music-files.mjs';
 import { mp3Seconds } from '../scripts/mp3-length.mjs';
+import {
+  decode, faded, GATE_SECONDS, HIT_ATTACK, HIT_DECAY, hitAt, QUAKE_SECONDS, quakeAt, sample, SILENT, stepGate, stilled, valuesAt,
+  type Envelope,
+} from '../src/engine/music.ts';
 
 const SR = m.SAMPLE_RATE;
 
@@ -160,3 +164,59 @@ for (const s of (await songsWithAudio()).filter((s) => s.present)) {
     for (const [q, strength] of envelope.quakes) assert.ok(q >= 0 && q <= envelope.seconds && strength >= 0 && strength <= 1);
   });
 }
+
+// At run time (src/engine/music.ts).
+const envelope = (values: number[], hits: number[] = [], quakes: [number, number][] = []): Envelope => {
+  const curve = Uint8Array.from(values);
+  return { seconds: values.length / 20, rate: 20, energy: curve, swell: curve, low: curve, air: curve, hits, quakes };
+};
+
+test('decode reads the stored bytes back', () => {
+  const e = decode({ version: 1, seconds: 0.15, rate: 20, energy: btoa('\x00\x80\xff'), swell: '', low: '', air: '', hits: [1], quakes: [] });
+  assert.deepEqual(Array.from(e.energy), [0, 128, 255]);
+  assert.deepEqual(e.hits, [1]);
+});
+
+test('sample interpolates between values, reads ahead and holds at both ends', () => {
+  const e = envelope([0, 255, 0]);
+  assert.equal(sample(e, 'energy', 0), 0);
+  assert.equal(sample(e, 'energy', 0.025), 0.5);
+  assert.equal(sample(e, 'energy', 0.05), 1);
+  assert.equal(sample(e, 'energy', 0, 0.05), 1, 'lead');
+  assert.equal(sample(e, 'energy', -3), 0);
+  assert.equal(sample(e, 'energy', 99), 0);
+  assert.equal(sample(envelope([]), 'energy', 1), 0);
+});
+
+test('a hit rises from the moment it is heard, then falls, without a step', () => {
+  const e = envelope(new Array(400).fill(0), [5]);
+  assert.equal(hitAt(e, 4.99), 0);
+  assert.equal(hitAt(e, 5), 0);
+  assert.equal(hitAt(e, 5 + HIT_ATTACK), 1);
+  assert.equal(hitAt(e, 5 + HIT_ATTACK + HIT_DECAY + 0.01), 0);
+  for (let t = 4; t < 10; t += 0.016) assert.ok(Math.abs(hitAt(e, t + 0.016) - hitAt(e, t)) < 0.03, `step at ${t}`);
+});
+
+test('quakeAt gives the latest quake for QUAKE_SECONDS after it', () => {
+  const e = envelope(new Array(400).fill(0), [], [[5, 0.8]]);
+  assert.equal(quakeAt(e, 4.9), null);
+  assert.deepEqual(quakeAt(e, 5), { age: 0, strength: 0.8 });
+  assert.ok(Math.abs(quakeAt(e, 6)!.age - 1) < 1e-9);
+  assert.equal(quakeAt(e, 5 + QUAKE_SECONDS), null);
+});
+
+test('the gate comes in and settles over GATE_SECONDS, and scales every value', () => {
+  let g = 0;
+  for (let t = 0; t < GATE_SECONDS - 0.1; t += 0.1) g = stepGate(g, true, 0.1);
+  assert.ok(g > 0.9 && g < 1);
+  g = stepGate(g, true, 0.2);
+  assert.equal(g, 1);
+  const v = valuesAt(envelope(new Array(40).fill(255), [0.5], [[0.5, 1]]), 2, 1);
+  assert.deepEqual(faded(v, 1), v);
+  assert.deepEqual(faded(v, 0), SILENT);
+  const half = faded(v, 0.5);
+  assert.equal(half.index, 2);
+  assert.equal(half.energy, 0.5);
+  assert.equal(half.quake!.strength, 0.5);
+  assert.deepEqual(stilled(v), { ...v, swell: 0, low: 0, air: 0, hit: 0, quake: null });
+});

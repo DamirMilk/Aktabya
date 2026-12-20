@@ -1,5 +1,5 @@
-// How far a world answers its song: reads a decoded mp3 and returns its envelope (slow loudness curves,
-// the strongest hits and the rare sub-bass quakes). The audio itself is never changed: this only reads it.
+// How far a world answers its song: reads a decoded mp3 and returns its envelope (loudness curves, every
+// kick with its strength, the strongest hits and the rare sub-bass quakes). The audio itself is never changed: this only reads it.
 //
 // Pure and without `node:` imports, so the same file runs in Node (test/music.test.ts) and in Chrome
 // (scripts/music.mjs decodes the mp3 there and calls `analyse` in the page). Everything that shapes the
@@ -63,6 +63,26 @@ export const QUAKE_FULL = 12;
 export const QUAKE_GAP = 60;
 export const QUAKE_MAX = 3;
 
+// Kicks: every sudden rise of the low end (a kick drum, a bass note that hits), with its strength, for
+// what moves on the beat (trees, water, the fog on the strongest ones). Found on a fine grid of its own.
+export const KICK_BAND = [40, 160];
+/** The grid, seconds: 5 ms, so a kick lands where it is heard. */
+export const KICK_STEP = 0.005;
+/** The RMS window, seconds: longer than a period of 40 Hz, or the level ripples and every bass note looks like many kicks. */
+export const KICK_WINDOW = 0.04;
+/** The low end must climb this many dB... */
+export const KICK_RISE = 6;
+/** ...within this many seconds. */
+export const KICK_RISE_SECONDS = 0.05;
+/** Where its peak is looked for after the rise, seconds. */
+export const KICK_PEAK_SECONDS = 0.06;
+/** A peak below this (dBFS of the band's RMS) is no kick. One scale for all songs, like the curves. */
+export const KICK_FLOOR = -30;
+/** dB over the floor that make strength 1. */
+export const KICK_FULL = 22;
+/** Seconds between two kicks, at least (sixteenths at 125 bpm are 0.12 s). */
+export const KICK_GAP = 0.1;
+
 const HOP = SAMPLE_RATE / RATE; // 1102.5 samples: frame i is centred on i / RATE seconds
 
 /**
@@ -88,6 +108,7 @@ export function analyse(channels, sampleRate) {
   const seconds = n / SAMPLE_RATE;
   const hits = findHits(flux, seconds);
   const sub = subBass(x, frames);
+  const kicks = findKicks(x);
 
   return {
     seconds: Math.round(seconds * 1000) / 1000,
@@ -98,6 +119,7 @@ export function analyse(channels, sampleRate) {
     air: base64(curves.air.bytes),
     hits: hits.map((h) => h.t),
     quakes: sub.quakes,
+    kicks: kicks.map((k) => [k.t, k.strength]),
     // For the printout only; scripts/music.mjs does not store it.
     report: {
       energy: percentiles(curves.energy.db),
@@ -108,6 +130,8 @@ export function analyse(channels, sampleRate) {
       hitFlux: hits.map((h) => round(h.flux, 2)),
       subPeak: round(sub.peak, 1),
       subRise: sub.rise === undefined ? null : round(sub.rise, 1),
+      kickPeaks: percentiles(kicks.map((k) => k.peak)),
+      kickStrengths: percentiles(kicks.map((k) => k.strength)),
     },
   };
 }
@@ -324,12 +348,42 @@ function subBass(x, frames) {
   return { quakes, peak, rise };
 }
 
-function bandPass(x) {
+/**
+ * Every kick: the band's RMS on a KICK_STEP grid climbs KICK_RISE dB within KICK_RISE_SECONDS, and the
+ * peak just after reaches KICK_FLOOR. Its moment is the first step within 3 dB of that peak; the next
+ * kick comes KICK_GAP later at the earliest. Strength: dB over the floor, KICK_FULL being 1.
+ */
+function findKicks(x) {
+  const band = bandPass(x, KICK_BAND);
+  const step = KICK_STEP * SAMPLE_RATE;
+  const steps = x.length ? Math.floor((x.length - 1) / step) + 1 : 0;
+  const db = new Float64Array(steps);
+  for (let i = 0; i < steps; i++) db[i] = decibels(meanSquare(band, i * step, (KICK_WINDOW * SAMPLE_RATE) / 2));
+  const back = Math.round(KICK_RISE_SECONDS / KICK_STEP);
+  const ahead = Math.round(KICK_PEAK_SECONDS / KICK_STEP);
+  const gap = Math.round(KICK_GAP / KICK_STEP);
+  const kicks = [];
+  for (let i = 1; i < steps; i++) {
+    let lowest = Infinity;
+    for (let j = Math.max(0, i - back); j < i; j++) lowest = Math.min(lowest, db[j]);
+    if (db[i] - lowest < KICK_RISE) continue;
+    let peak = -Infinity;
+    for (let j = i; j <= Math.min(steps - 1, i + ahead); j++) peak = Math.max(peak, db[j]);
+    if (peak <= KICK_FLOOR) continue;
+    let at = i;
+    while (db[at] < peak - 3) at++;
+    kicks.push({ t: round(at * KICK_STEP, 3), peak, strength: round(clamp01((peak - KICK_FLOOR) / KICK_FULL), 2) });
+    i = at + gap - 1;
+  }
+  return kicks;
+}
+
+function bandPass(x, [lowHz, highHz] = QUAKE_BAND) {
   // A 4th-order Butterworth is two biquads with these Qs.
   const qs = [1 / (2 * Math.cos(Math.PI / 8)), 1 / (2 * Math.cos((3 * Math.PI) / 8))];
   const sections = [
-    ...qs.map((q) => biquad('high', QUAKE_BAND[0], q)),
-    ...qs.map((q) => biquad('low', QUAKE_BAND[1], q)),
+    ...qs.map((q) => biquad('high', lowHz, q)),
+    ...qs.map((q) => biquad('low', highHz, q)),
   ];
   const y = Float64Array.from(x);
   for (const s of sections) run(s, y, false);

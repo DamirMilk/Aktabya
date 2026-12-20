@@ -32,16 +32,31 @@ export const atmosphereUniforms = {
   uMusic: { value: new THREE.Vector4() },
   /** A hit's rise and fall, 0 to 1. */
   uHit: { value: 0 },
-  /** The world's strengths (`Release.react`): glow, motion, unused, unused. */
+  /** The world's strengths (`Release.react`): fog, motion, unused, unused. 0 with reduced motion. */
   uReact: { value: new THREE.Vector4() },
+  /** The kicks, at the world's strengths: sway of the trees, how open the fog's holes are, which accent opened them. */
+  uKick: { value: new THREE.Vector4() },
+  /** The last four kicks still ringing on water, newest first: seconds since each (99 for none)... */
+  uKickAge: { value: new THREE.Vector4(99, 99, 99, 99) },
+  /** ...their strength (at the world's motion strength)... */
+  uKickStrength: { value: new THREE.Vector4() },
+  /** ...and their number in the song, so each rings in other places. */
+  uKickId: { value: new THREE.Vector4() },
 };
+
+/**
+ * The fog's holes (`haze`, on the accents): the noise's size in the world (1 / metres), how far the
+ * holes reach into it fully open, how soft their edges are, and how much fog they take away. Not yet
+ * measured against the flash rule (FOG_MEASURED in test/react.test.ts), so no world may switch them on.
+ */
+export const HOLES = { scale: 1 / 40, reach: 0.45, soft: 0.12, depth: 0.8 };
 
 /**
  * The music uniforms alone, for vertex shaders that move things with the music (fragment shaders get
  * them with atmosphereGLSL; never include both in one shader stage).
  */
 export const musicGLSL = /* glsl */ `
-uniform vec4 uMusic, uReact;
+uniform vec4 uMusic, uReact, uKick, uKickAge, uKickStrength, uKickId;
 uniform float uHit;
 `;
 
@@ -87,6 +102,13 @@ vec3 haze(vec3 color, vec3 ray){
     vec3 p = (cameraPosition + ray) * .013 + vec3(uTime * .035, 0., uTime * .02);
     float bank = vnoise(p) * .65 + vnoise(p * 2.7) * .35;
     amount *= mix(1., .25 + 3. * bank * bank, uFogDrift);
+  }
+  // Holes that open on the song's accents and fill in again: the noise's peaks, growing as they open.
+  if (uKick.y > 0.) {
+    vec3 q = (cameraPosition + ray) * ${HOLES.scale.toFixed(5)} + uKick.z * vec3(7.31, 3.17, 5.13) + vec3(uTime * .02, 0., uTime * .012);
+    float n = vnoise(q) * .65 + vnoise(q * 2.3 + 11.) * .35;
+    float edge = 1. - uKick.y * ${HOLES.reach.toFixed(3)};
+    amount *= 1. - ${HOLES.depth.toFixed(3)} * smoothstep(edge, edge + ${HOLES.soft.toFixed(3)}, n);
   }
   return mix(color, skyColor(normalize(vec3(d.x, max(d.y, 0.), d.z))), 1. - exp(-amount));
 }
@@ -157,13 +179,16 @@ export function applyAtmosphere(m: Mood, time: number): void {
  */
 export function applyMusic(music: MusicValues, react: Reaction | undefined, still: boolean): void {
   const u = atmosphereUniforms;
-  if (!react) {
-    u.uMusic.value.set(0, 0, 0, 0);
-    u.uHit.value = 0;
-    u.uReact.value.set(0, 0, 0, 0);
-    return;
+  const fog = react && !still ? (react.fog ?? 0) : 0;
+  const motion = react && !still ? (react.motion ?? 0) : 0;
+  u.uMusic.value.set(music.energy, music.swell, music.low, music.air).multiplyScalar(react ? 1 : 0);
+  u.uHit.value = music.hit * motion;
+  u.uReact.value.set(fog, motion, 0, 0);
+  u.uKick.value.set(music.sway * motion, music.fog * fog, music.fogSeed, 0);
+  for (let k = 0; k < 4; k++) {
+    const kick = music.kicks[k];
+    u.uKickAge.value.setComponent(k, kick && motion ? kick.age : 99);
+    u.uKickStrength.value.setComponent(k, kick ? kick.strength * motion : 0);
+    u.uKickId.value.setComponent(k, kick ? kick.id : 0);
   }
-  u.uMusic.value.set(music.energy, music.swell, music.low, music.air);
-  u.uHit.value = still ? 0 : music.hit;
-  u.uReact.value.set(react.glow ?? 0, still ? 0 : (react.motion ?? 0), 0, 0);
 }

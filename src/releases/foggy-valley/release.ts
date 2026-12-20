@@ -30,7 +30,8 @@ export default defineRelease({
   pace: 0.85,
 
   sound: { ambience: 'wind' },
-  // While a song plays: the light swells a little and the fog thins and breaks up as the song opens up.
-  react: { light: 1, air: 1 },
+  // While a song plays: every kick swings the pines and rings the river. Holes in the fog on the accents
+  // (fog: 1) are built but off: as large as they need to be to show, they break the flash rule (see #20).
+  react: { motion: 1 },
   scene: () => import('./Scene'),
 });

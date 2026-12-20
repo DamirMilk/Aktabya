@@ -1,10 +1,17 @@
 import { journey } from './journey';
 
 /**
- * In development, M shows what the world hears from its song: five small bars (energy, swell, low,
- * air, hit) in a corner, and which world they are for. Read from `journey.music`, after the gate.
+ * In development, M shows what the world hears from its song: small bars in a corner (the latest kick,
+ * how far the trees swing, how open the fog's holes are, the loudness), and which world they are for.
+ * Read from `journey.music`, after the gate.
  */
-const NAMES = ['energy', 'swell', 'low', 'air', 'hit'] as const;
+const NAMES = ['kick', 'sway', 'fog', 'energy'] as const;
+const valueOf = (name: (typeof NAMES)[number]) => {
+  const m = journey.music;
+  if (name === 'kick') return m.kicks[0] && m.kicks[0].age < 0.15 ? m.kicks[0].strength : 0;
+  if (name === 'sway') return Math.min(1, Math.abs(m.sway));
+  return m[name];
+};
 
 export function installMusicMeter(): () => void {
   let box: HTMLDivElement | null = null;
@@ -14,7 +21,7 @@ export function installMusicMeter(): () => void {
 
   const draw = () => {
     const m = journey.music;
-    NAMES.forEach((name, i) => (bars[i].style.width = `${Math.round(m[name] * 100)}%`));
+    NAMES.forEach((name, i) => (bars[i].style.width = `${Math.round(valueOf(name) * 100)}%`));
     const world = journey.stops[m.index]?.slug ?? 'none';
     label.textContent = `music: ${world}${m.quake ? `  quake ${m.quake.strength.toFixed(2)}` : ''}`;
     frame = requestAnimationFrame(draw);

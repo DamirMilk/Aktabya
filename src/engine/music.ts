@@ -1,7 +1,11 @@
 /**
- * How far a world answers the song being heard, read from the song's envelope (made offline by
+ * How a world answers the song being heard, read from the song's envelope (made offline by
  * `npm run music`, see scripts/music-analysis.mjs). Pure maths, no DOM, no fetching: `musicFiles.ts`
  * loads the envelopes, `sound.ts` reads them at the song's position every frame.
+ *
+ * The world answers the kicks: every kick strikes the trees and rings the water, as hard as it is
+ * loud, and the song's accents (its strongest kicks, a few seconds apart) open holes in the fog that
+ * fill in again.
  */
 
 /** An envelope as stored in `<NN-slug>.music.json`. */
@@ -15,6 +19,8 @@ export interface MusicFile {
   air: string;
   hits: number[];
   quakes: [number, number][];
+  /** Every kick: [seconds, strength 0-1]. */
+  kicks: [number, number][];
 }
 
 export interface Envelope {
@@ -32,11 +38,25 @@ export interface Envelope {
   hits: number[];
   /** Sudden strong sub-bass: [seconds, strength 0-1]. */
   quakes: [number, number][];
+  /** Every kick, in time order. */
+  kickTimes: Float64Array;
+  kickStrengths: Float32Array;
+  /** The accents: indexes of the kicks that open the fog, in time order (`accentsOf`). */
+  accents: number[];
 }
 
 export type Curve = 'energy' | 'swell' | 'low' | 'air';
 
-/** What the world hears this frame. All 0 (and no quake) when no song of world `index` is heard. */
+/** A kick still ringing on the water. */
+export interface Kick {
+  /** Seconds since it was heard. */
+  age: number;
+  strength: number;
+  /** Its number in the song, so each kick rings in other places. */
+  id: number;
+}
+
+/** What the world hears this frame. All 0 (and nothing ringing) when no song of world `index` is heard. */
 export interface MusicValues {
   /** The world the song belongs to; -1 for none. */
   index: number;
@@ -47,6 +67,14 @@ export interface MusicValues {
   /** A hit's rise and fall, 0 to 1. */
   hit: number;
   quake: Quake | null;
+  /** How far the kicks push the trees right now, about -1 to 1 (it swings back past rest). */
+  sway: number;
+  /** How open the fog's holes are, 0 to 1. */
+  fog: number;
+  /** Which accent opened them, so each accent opens them elsewhere. */
+  fogSeed: number;
+  /** The last few kicks, newest first, for the rings on the water. */
+  kicks: Kick[];
 }
 
 export interface Quake {
@@ -55,12 +83,23 @@ export interface Quake {
   strength: number;
 }
 
-export const SILENT: MusicValues = { index: -1, energy: 0, swell: 0, low: 0, air: 0, hit: 0, quake: null };
+export const SILENT: MusicValues = {
+  index: -1,
+  energy: 0,
+  swell: 0,
+  low: 0,
+  air: 0,
+  hit: 0,
+  quake: null,
+  sway: 0,
+  fog: 0,
+  fogSeed: 0,
+  kicks: [],
+};
 
 /**
  * Seconds each curve is read ahead of what is heard. All 0: power smoothing already makes a curve
- * rise early (`energy` is half way to a loud part about 2 s before it), and a lead would move the
- * settling after it earlier too. Hits have none: the crows answer a hit, they do not see it coming.
+ * rise early. Kicks have none: the world answers a kick, it does not see it coming.
  */
 export const LEADS: Record<Curve, number> = { energy: 0, swell: 0, low: 0, air: 0 };
 
@@ -70,16 +109,39 @@ export const HIT_ATTACK = 1;
 export const HIT_DECAY = 3;
 /** Seconds a quake lasts, for whatever makes something of it. */
 export const QUAKE_SECONDS = 1.5;
+/** Seconds the reaction takes to come in when a song starts being heard, and to settle when it stops. */
+export const GATE_SECONDS = 1.5;
+
 /**
- * Seconds the reaction takes to come in when a song starts being heard, and to settle when it stops.
- * Not faster: sound switched on at a loud moment would brighten the picture by more than the flash
- * bar allows (3% within a third of a second, test/react.test.ts); at 1.5 s it did.
+ * A tree struck by a kick swings like a spring: out, back past rest, out again, smaller each time.
+ * Its own frequency (Hz) and damping (0 none, 1 no swing back). Quick enough that each kick reads at
+ * four kicks a second, instead of the kicks blurring into a lean.
  */
-export const GATE_SECONDS = 3;
+export const SWAY_HZ = 1.6;
+export const SWAY_DAMPING = 0.35;
+/** Seconds after which a kick no longer moves the trees. */
+export const SWAY_SECONDS = 2.5;
+
+/** The accents: the song's loudest kicks (this top share of them)... */
+export const ACCENT_SHARE = 0.15;
+/** Seconds the fog's holes take to open on an accent: like a gust clearing it, not a flash (the flash bar limits how fast the picture's brightness may change). */
+export const FOG_OPEN = 0.8;
+/** Seconds they then take to fill in again. */
+export const FOG_FILL = 2;
+/** ...at least this many seconds apart, so each hole has filled in before the next opens. */
+export const ACCENT_GAP = 3;
+
+/** Seconds a kick's rings spread on the water. */
+export const RING_SECONDS = 1.8;
+/** How many kicks ring at once (the shader takes four). */
+export const RINGS = 4;
 
 const bytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
 export function decode(file: MusicFile): Envelope {
+  const kicks = file.kicks ?? [];
+  const kickTimes = Float64Array.from(kicks, (k) => k[0]);
+  const kickStrengths = Float32Array.from(kicks, (k) => k[1]);
   return {
     seconds: file.seconds,
     rate: file.rate,
@@ -89,7 +151,23 @@ export function decode(file: MusicFile): Envelope {
     air: bytes(file.air),
     hits: file.hits,
     quakes: file.quakes,
+    kickTimes,
+    kickStrengths,
+    accents: accentsOf(kickTimes, kickStrengths),
   };
+}
+
+/**
+ * The song's accents: its loudest kicks (the top ACCENT_SHARE), strongest first and at equal strength
+ * earliest first, each at least ACCENT_GAP from every one already taken. Chosen within the song, so a
+ * quiet song has accents too; how far they open the fog still follows their own strength.
+ */
+export function accentsOf(times: ArrayLike<number>, strengths: ArrayLike<number>): number[] {
+  const order = Array.from({ length: times.length }, (_, i) => i).sort((a, b) => strengths[b] - strengths[a] || times[a] - times[b]);
+  const top = order.slice(0, Math.ceil(order.length * ACCENT_SHARE));
+  const taken: number[] = [];
+  for (const i of top) if (taken.every((j) => Math.abs(times[i] - times[j]) >= ACCENT_GAP)) taken.push(i);
+  return taken.sort((a, b) => a - b);
 }
 
 /** A curve at `seconds` into the song, read `lead` seconds ahead, between samples linearly, held at both ends. */
@@ -125,8 +203,69 @@ export function quakeAt(e: Envelope, seconds: number): Quake | null {
   return found;
 }
 
+/** Index of the last kick at or before `seconds`, or -1. */
+function lastKick(e: Envelope, seconds: number): number {
+  let lo = 0;
+  let hi = e.kickTimes.length - 1;
+  let found = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (e.kickTimes[mid] <= seconds) {
+      found = mid;
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  return found;
+}
+
+const swayW = 2 * Math.PI * SWAY_HZ;
+const swayWd = swayW * Math.sqrt(1 - SWAY_DAMPING * SWAY_DAMPING);
+const swayRaw = (age: number) => Math.exp(-SWAY_DAMPING * swayW * age) * Math.sin(swayWd * age);
+/** The first swing's peak, so one kick of strength 1 pushes a tree to 1. */
+const SWAY_PEAK = swayRaw(Math.atan(Math.sqrt(1 - SWAY_DAMPING * SWAY_DAMPING) / SWAY_DAMPING) / swayWd);
+
+/** One kick's push on a tree `age` seconds later: 0 at the kick, out to 1, back past rest, settling. */
+export const swing = (age: number) => (age <= 0 || age >= SWAY_SECONDS ? 0 : swayRaw(age) / SWAY_PEAK);
+
+/** How far the kicks push the trees at `seconds`: every kick of the last SWAY_SECONDS, by its strength. */
+export function swayAt(e: Envelope, seconds: number): number {
+  let sway = 0;
+  for (let i = lastKick(e, seconds); i >= 0 && seconds - e.kickTimes[i] < SWAY_SECONDS; i--) {
+    sway += e.kickStrengths[i] * swing(seconds - e.kickTimes[i]);
+  }
+  return sway;
+}
+
+/** How open one accent's holes are `age` seconds after it: open over FOG_OPEN, filled in over FOG_FILL. */
+export const opening = (age: number) =>
+  age <= 0 ? 0 : age < FOG_OPEN ? smoothstep(age / FOG_OPEN) : 1 - smoothstep(Math.min(1, (age - FOG_OPEN) / FOG_FILL));
+
+/** The fog's holes at `seconds`: how open (by the accent's strength) and which accent opened them. */
+export function fogAt(e: Envelope, seconds: number): { open: number; seed: number } {
+  for (let k = e.accents.length - 1; k >= 0; k--) {
+    const i = e.accents[k];
+    const age = seconds - e.kickTimes[i];
+    if (age < 0) continue;
+    // Accents are further apart than a hole lasts, so only the latest can be open.
+    return age < FOG_OPEN + FOG_FILL ? { open: e.kickStrengths[i] * opening(age), seed: i } : { open: 0, seed: i };
+  }
+  return { open: 0, seed: 0 };
+}
+
+/** The last RINGS kicks still ringing (younger than RING_SECONDS), newest first. */
+export function ringingAt(e: Envelope, seconds: number): Kick[] {
+  const out: Kick[] = [];
+  for (let i = lastKick(e, seconds); i >= 0 && out.length < RINGS; i--) {
+    const age = seconds - e.kickTimes[i];
+    if (age >= RING_SECONDS) break;
+    out.push({ age, strength: e.kickStrengths[i], id: i });
+  }
+  return out;
+}
+
 /** Everything at one moment of a song, before the gate. */
 export function valuesAt(e: Envelope, index: number, seconds: number): MusicValues {
+  const fog = fogAt(e, seconds);
   return {
     index,
     energy: sample(e, 'energy', seconds, LEADS.energy),
@@ -135,6 +274,10 @@ export function valuesAt(e: Envelope, index: number, seconds: number): MusicValu
     air: sample(e, 'air', seconds, LEADS.air),
     hit: hitAt(e, seconds),
     quake: quakeAt(e, seconds),
+    sway: swayAt(e, seconds),
+    fog: fog.open,
+    fogSeed: fog.seed,
+    kicks: ringingAt(e, seconds),
   };
 }
 
@@ -146,19 +289,6 @@ export function valuesAt(e: Envelope, index: number, seconds: number): MusicValu
 export function stepGate(gate: number, heard: boolean, dt: number): number {
   const goal = heard ? 1 : 0;
   return gate + Math.sign(goal - gate) * Math.min(Math.abs(goal - gate), dt / GATE_SECONDS);
-}
-
-/**
- * How fast `energy` as the world sees it may move, in its 0-1 range per second. Light and fog follow
- * it over much of the picture, and the flash bar allows 3% of brightness within a third of a second:
- * this speed limit keeps that true whatever happens, a song's end falling to silence, a seek, sound
- * switched on in a loud part. A whole swing from 0 to 1 takes about 8 s.
- */
-export const ENERGY_SLEW = 0.12;
-
-/** One step of `energy` towards where the song is, at most ENERGY_SLEW per second. */
-export function slew(from: number, to: number, dt: number): number {
-  return from + Math.sign(to - from) * Math.min(Math.abs(to - from), ENERGY_SLEW * dt);
 }
 
 export function faded(v: MusicValues, gate: number): MusicValues {
@@ -173,8 +303,22 @@ export function faded(v: MusicValues, gate: number): MusicValues {
     air: v.air * g,
     hit: v.hit * g,
     quake: v.quake && { age: v.quake.age, strength: v.quake.strength * g },
+    sway: v.sway * g,
+    fog: v.fog * g,
+    fogSeed: v.fogSeed,
+    kicks: v.kicks.map((k) => ({ ...k, strength: k.strength * g })),
   };
 }
 
-/** With reduced motion only `energy` reacts (through light and fog density): nothing moves. */
-export const stilled = (v: MusicValues): MusicValues => ({ ...v, swell: 0, low: 0, air: 0, hit: 0, quake: null });
+/** With reduced motion nothing moves: no sway, no rings, no holes opening in the fog. */
+export const stilled = (v: MusicValues): MusicValues => ({
+  ...v,
+  swell: 0,
+  low: 0,
+  air: 0,
+  hit: 0,
+  quake: null,
+  sway: 0,
+  fog: 0,
+  kicks: [],
+});

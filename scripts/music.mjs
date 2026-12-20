@@ -144,6 +144,13 @@ function print(s, envelope, report, ms) {
       `  [flux p5 ${f5}, p50 ${f50}, p98 ${f98}; floor ${analysis.HIT_FLOOR}]`,
   );
   const quakes = envelope.quakes.length ? envelope.quakes.map(([t, strength]) => `${time(t)} (${strength})`).join(', ') : 'none';
+  const [k5, k50, k98] = report.kickPeaks;
+  const [s5, s50, s98] = report.kickStrengths;
+  const strong = envelope.kicks.filter(([, k]) => k >= 0.75).length;
+  console.log(
+    `  kicks   ${envelope.kicks.length} (${(envelope.kicks.length / envelope.seconds).toFixed(2)} a second, ${strong} strong)` +
+      `  [peak p5 ${k5}, p50 ${k50}, p98 ${k98} dBFS; strength p5 ${s5}, p50 ${s50}, p98 ${s98}; floor ${analysis.KICK_FLOOR}]`,
+  );
   console.log(
     `  quakes  ${quakes}  [sub-bass peak ${report.subPeak} dBFS, loudest rise ${report.subRise ?? 'none'} dBFS; floor ${analysis.QUAKE_FLOOR}]`,
   );

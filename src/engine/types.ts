@@ -110,20 +110,14 @@ export interface Song {
 }
 
 /**
- * How much a world answers its songs while they play, each 0 (not at all, the default) to 1. Only
- * brightness, density and movement: the music never changes a colour.
+ * How much a world answers the kicks of its songs while they play, each 0 (not at all, the default)
+ * to 1. Movement and fog only: the light never reacts and no colour changes.
  */
 export interface Reaction {
-  /** Sun and sky glow on the song's loudness. */
-  light?: number;
-  /** Fog: thinner as the song opens up, drifting with its phrases. */
-  air?: number;
-  /** Glows (lanterns, lit windows) and light shafts. */
-  glow?: number;
-  /** Mist, smoke, flowing fog, the cloud sea, birds: each kit piece's own `react` says on what. */
+  /** Holes in the fog that open on the song's accents (its strongest kicks) and fill in again. */
+  fog?: number;
+  /** What every kick moves: pines swing, rings spread on water. */
   motion?: number;
-  /** Exposure and grain of the whole picture. */
-  picture?: number;
   /** The camera, only at the rare strong sub-bass quakes, and only by a fraction of a degree. */
   camera?: number;
 }

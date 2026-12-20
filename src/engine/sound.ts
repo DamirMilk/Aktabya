@@ -1,5 +1,5 @@
 import type { Playback } from './journey';
-import { faded, SILENT, slew, stepGate, valuesAt, type MusicValues } from './music';
+import { faded, SILENT, stepGate, valuesAt, type MusicValues } from './music';
 import { musicOf } from './musicFiles';
 import { audioUrl, isOut } from './releases';
 import { DEFAULT_SECONDS, secondsOf } from './timeline';
@@ -135,7 +135,6 @@ class Sound {
     this.stops = stops;
     // Other releases: an index from the old list would make another world answer the fading song.
     this.gate = 0;
-    this.energy = 0;
     this.heard = SILENT;
     // Called again for other releases; one listener is enough.
     if (this.listening) return;
@@ -206,8 +205,6 @@ class Sound {
 
   /** The reaction comes in and settles over GATE_SECONDS (see music.ts). */
   private gate = 0;
-  /** `energy` as the world sees it: it follows the song (or 0 when none is heard) at most ENERGY_SLEW a second. */
-  private energy = 0;
   /** The envelope's values when the song was last heard; held while the gate lets them settle. */
   private heard: MusicValues = SILENT;
 
@@ -228,14 +225,12 @@ class Sound {
     if (heard) {
       const latency = this.ctx ? this.ctx.outputLatency || this.ctx.baseLatency || 0 : 0;
       this.heard = valuesAt(envelope, focus!.index, Math.max(0, audio.currentTime - latency));
-    } else if (this.heard.quake) {
-      this.heard = { ...this.heard, quake: null };
+    } else if (this.heard.quake || this.heard.kicks.length) {
+      // Held while the gate lets the world settle; nothing new rings or quakes meanwhile.
+      this.heard = { ...this.heard, quake: null, kicks: [] };
     }
     this.gate = stepGate(this.gate, heard, dt);
-    // The fast curves come and go with the gate; energy (light and fog) at its own limited speed.
-    this.energy = slew(this.energy, heard ? this.heard.energy : 0, dt);
-    const out = faded(this.heard, this.gate);
-    levels.hear(this.energy > 0 ? { ...out, index: this.heard.index, energy: this.energy } : out);
+    levels.hear(faded(this.heard, this.gate));
   }
 
   /** How far the ambience has made way for a song: 0 not at all, 1 silent. null: jump to where it should be. */

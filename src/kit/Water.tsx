@@ -87,6 +87,29 @@ export function Water({ deep, shallow = deep, level = 0, waves = 0.5, center = [
                + vnoise(vec3(p * .75 - vec2(t * .2, t * .31), t * .3)) * .6
                + vnoise(vec3(p * 2.6 + vec2(t * .5, -t * .4), t * .6)) * .2;
         }
+        // Rings that spread from where the song's kicks land (uKickAge, ringingAt in engine/music.ts):
+        // each kick in a few cells of a 24 m grid, other cells for every kick. The slope of the water.
+        vec2 rings(vec2 p){
+          vec2 slope = vec2(0.);
+          vec2 cell0 = floor(p / 24. - .5);
+          for (int k = 0; k < 4; k++) {
+            float age = uKickAge[k];
+            float s = uKickStrength[k];
+            if (age > 1.8 || s <= 0.) continue;
+            float front = age * 5.;
+            for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) {
+              vec2 cell = cell0 + vec2(i, j);
+              float id = uKickId[k];
+              if (hash13(vec3(cell, id)) > .5) continue;
+              vec2 jitter = vec2(hash13(vec3(cell, id + 101.)), hash13(vec3(cell, id + 211.))) - .5;
+              vec2 d = p - (cell + .5 + jitter * .33) * 24.;
+              float r = length(d) + 1e-3;
+              float x = r - front;
+              slope += d / r * cos(x * 2.4) * exp(-x * x / 1.4) * exp(-age * 1.6) * smoothstep(9., 4., r) * s;
+            }
+          }
+          return slope;
+        }
         void main(){
           vec3 ray = vWorld - cameraPosition;
           float dist = length(ray);
@@ -95,9 +118,10 @@ export function Water({ deep, shallow = deep, level = 0, waves = 0.5, center = [
           float detail = (.15 + uWaves) * mix(1., .22, smoothstep(10., 400., dist));
           float e = .12 + dist * .004;
           float h = ripples(vWorld.xz);
+          vec2 ring = uKickAge.x < 1.8 ? rings(vWorld.xz) * .35 * mix(1., .3, smoothstep(30., 200., dist)) : vec2(0.);
           vec3 n = normalize(vec3(
-            (h - ripples(vWorld.xz + vec2(e, 0.))) / e * detail * .28, 1.,
-            (h - ripples(vWorld.xz + vec2(0., e))) / e * detail * .28));
+            (h - ripples(vWorld.xz + vec2(e, 0.))) / e * detail * .28 - ring.x, 1.,
+            (h - ripples(vWorld.xz + vec2(0., e))) / e * detail * .28 - ring.y));
           vec3 r = reflect(-v, n); r.y = abs(r.y);
           float fresnel = .02 + .98 * pow(1. - max(dot(n, v), 0.), 5.);
           float clear = exp(-max(vDepth, 0.) * .32);

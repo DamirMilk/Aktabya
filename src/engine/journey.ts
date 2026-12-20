@@ -431,8 +431,12 @@ class Journey {
   music: MusicValues = SILENT;
 
   hear(values: MusicValues) {
-    this.music = this.reducedMotion ? stilled(values) : values;
+    const v = import.meta.env.DEV && this.musicOverride ? this.musicOverride : values;
+    this.music = this.reducedMotion ? stilled(v) : v;
   }
+
+  /** In `npm run dev` only: music values held still instead of the song's, to look at or measure a reaction. */
+  musicOverride: MusicValues | null = null;
 
   /** A song finished. If the visitor was at it, the camera is now at the next stop: go on to that song. */
   songEnded(index: number, song: number): boolean {

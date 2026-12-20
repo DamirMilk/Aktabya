@@ -1,0 +1,9 @@
+fonttools==4.69.1
+brotli==1.2.1
+shapely==2.2.0
+numpy==2.5.5
+pillow==13.0.0
+uharfbuzz==0.57.0
+# only for tracing the drawings again (trace*.py)
+potracer==0.0.4
+opencv-python-headless==5.1.0.95

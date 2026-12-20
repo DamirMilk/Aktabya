@@ -6,7 +6,9 @@
   ],
   "mimeTypes": {
     ".glb": "model/gltf-binary",
-    ".webp": "image/webp"
+    ".webp": "image/webp",
+    ".woff2": "font/woff2",
+    ".otf": "font/otf"
   },
   "globalHeaders": {
     "X-Content-Type-Options": "nosniff",

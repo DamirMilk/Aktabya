@@ -24,6 +24,7 @@ Read the one file that matches the task, then the code you are about to change:
 - `src/ui/` the HTML on top: gate, header, album and song texts, timeline
 - `scripts/` `new-album` and `add-song`
 - `public/audio/<album>/` the mp3s. Served locally from here; on the deployed site from storage
+- `public/fonts/` the band's own font, Aktabya; `tools/font/` the Python that builds it from the band's drawings (`tools/font/README.md`)
 - `infra/main.bicep` the Azure resources; `.github/workflows/site.yml` the deploy
 - `ai/plans/` plans for bigger pieces of work, written to be handed to a session as they are
 - `ai/` this AI setup: `knowledge/` facts, `memory/gotchas.md` surprises, `skills/` step-by-step workflows (`add-song`, `new-album`, `meshy-model`). Tools that cannot load skills can read `ai/skills/*/SKILL.md` directly. `npm run sync-ai` copies skills and settings into `.claude/` for Claude Code

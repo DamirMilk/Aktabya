@@ -43,7 +43,14 @@ export async function openChrome({ port, args = [] }) {
   const close = () => {
     ws?.close();
     chrome.kill();
-    setTimeout(() => rmSync(profile, { recursive: true, force: true }), 1000);
+    // Chrome can hold its profile a little longer on Windows; a profile left in the temp folder is harmless.
+    setTimeout(() => {
+      try {
+        rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+      } catch {
+        /* left for the system to clean */
+      }
+    }, 1000);
   };
 
   try {

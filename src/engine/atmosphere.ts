@@ -38,7 +38,7 @@ export const atmosphereUniforms = {
   uKick: { value: new THREE.Vector4() },
   /** The puffs in the fog: where each started (x, z), seconds since, strength (0: none). */
   uPuffs: { value: Array.from({ length: PUFFS }, () => new THREE.Vector4()) },
-  /** ...how far each reaches (metres) and over how many seconds the fog flows back. */
+  /** ...how far each reaches (metres), over how many seconds the fog flows back, how much it thins the middle. */
   uPuffShapes: { value: Array.from({ length: PUFFS }, () => new THREE.Vector4(1, 1, 0, 0)) },
   /** The last KICK_SLOTS kicks, newest first: seconds since each (99 for none)... */
   uKickAges: { value: new Float32Array(KICK_SLOTS).fill(99) },
@@ -53,12 +53,20 @@ export const atmosphereUniforms = {
 /**
  * The puffs a kick sets off in the fog (`haze`): it is pushed out from a point in front of the camera,
  * fast at first, then slowing, the middle thinned and the fog bunched into a ring that travels outward,
- * the drifting banks sliding away; then it flows back over the kick's settling time. `radius` is how far
- * the push reaches (metres) at strength 0 and 1, `thin` how much of the fog the middle loses at most,
- * `ring` how much denser the pushed fog gets, `distance` how far in front of the camera a puff starts
- * (metres) and `spread` how far to either side.
+ * the drifting banks sliding away; then it flows back over the kick's settling time.
+ * `radius` is how far the push reaches (metres) and `thin` how much of the fog the middle loses, each
+ * from the softest to the hardest strike; both grow with the velocity to the power `steep`, so soft
+ * strikes stay small and only the hardest clear a very large part of the valley (80% at most).
+ * `ring` is how much denser the pushed fog gets, `push` how far the banks slide (a share of the reach),
+ * `distance` how far in front of the camera a puff starts (metres) and `spread` how far to either side.
  */
-export const PUFF = { radius: [12, 36], thin: 0.5, ring: 0.3, distance: [50, 110], spread: 70 };
+export const PUFF = { radius: [12, 150], thin: [0.5, 0.8], steep: 4, ring: 0.8, push: 1, distance: [50, 110], spread: 70 };
+
+/** A strike's reach and how much it thins the fog, by its strength (velocity, 0 to 1). */
+export function puffShape(strength: number): { radius: number; thin: number } {
+  const k = Math.min(1, Math.max(0, strength)) ** PUFF.steep;
+  return { radius: PUFF.radius[0] + (PUFF.radius[1] - PUFF.radius[0]) * k, thin: PUFF.thin[0] + (PUFF.thin[1] - PUFF.thin[0]) * k };
+}
 
 /**
  * The music uniforms alone, for vertex shaders that move things with the music (fragment shaders get
@@ -137,18 +145,18 @@ vec3 haze(vec3 color, vec3 ray){
     float reach = uPuffShapes[k].x;
     float front = reach * (1. - exp(-puff.z / .25));
     float left = puff.w * (1. - smoothstep(0., uPuffShapes[k].y, puff.z));
-    float width = reach * .3 + 2.;
+    float width = reach * .25 + 3.;
     float ring = exp(-(r - front) * (r - front) / (width * width));
-    thin += left * (1. - smoothstep(front * .5, front, r));
+    thin += left * uPuffShapes[k].z * (1. - smoothstep(front * .5, front, r));
     bunched += left * ring;
-    pushed += (r > .01 ? off / r : vec2(0.)) * left * front * .6 * ring;
+    pushed += (r > .01 ? off / r : vec2(0.)) * left * front * ${PUFF.push.toFixed(2)} * ring;
   }
   if (uFogDrift > 0.) {
     vec3 p = (end - vec3(pushed.x, 0., pushed.y)) * .013 + vec3(uTime * .035, 0., uTime * .02);
     float bank = vnoise(p) * .65 + vnoise(p * 2.7) * .35;
     amount *= mix(1., .25 + 3. * bank * bank, uFogDrift);
   }
-  amount *= (1. - ${PUFF.thin.toFixed(3)} * min(thin, 1.)) * (1. + ${PUFF.ring.toFixed(3)} * min(bunched, 1.5));
+  amount *= (1. - min(thin, ${PUFF.thin[1].toFixed(2)})) * (1. + ${PUFF.ring.toFixed(3)} * min(bunched, 1.5));
   return mix(color, skyColor(normalize(vec3(d.x, max(d.y, 0.), d.z))), 1. - exp(-amount));
 }
 `;
@@ -257,7 +265,8 @@ export function applyMusic(music: MusicValues, react: Reaction | undefined, stil
     }
     const [x, z] = puffCentre(`${music.index}:${puff.id}`, puff.id, camera);
     u.uPuffs.value[k].set(x, z, puff.age, puff.strength * fog);
-    u.uPuffShapes.value[k].set(PUFF.radius[0] + (PUFF.radius[1] - PUFF.radius[0]) * puff.strength, puff.settle, 0, 0);
+    const shape = puffShape(puff.strength);
+    u.uPuffShapes.value[k].set(shape.radius, puff.settle, shape.thin, 0);
   }
   for (let k = 0; k < KICK_SLOTS; k++) {
     const kick = music.kicks[k];

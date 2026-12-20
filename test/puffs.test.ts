@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { applyMusic, atmosphereUniforms, PUFF } from '../src/engine/atmosphere.ts';
+import { applyMusic, atmosphereUniforms, PUFF, puffShape } from '../src/engine/atmosphere.ts';
 import { decode, PUFFS, puffsAt, SILENT, valuesAt } from '../src/engine/music.ts';
 
 const song = decode({
@@ -46,4 +46,14 @@ test('no puffs without fog strength, or with reduced motion', () => {
   assert.equal(atmosphereUniforms.uPuffs.value[0].w, 0);
   applyMusic(SILENT, { fog: 1 }, false);
   assert.equal(atmosphereUniforms.uPuffs.value[0].w, 0);
+});
+
+test('soft strikes stay small, the hardest clear a very large part of the valley, 80% at most', () => {
+  const soft = puffShape(76 / 127);
+  const hard = puffShape(1);
+  assert.ok(soft.radius < 35, `a soft strike reaches ${soft.radius.toFixed(0)} m`);
+  assert.ok(Math.abs(soft.thin - 0.5) < 0.05);
+  assert.equal(hard.radius, PUFF.radius[1]);
+  assert.equal(hard.thin, 0.8);
+  assert.ok(puffShape(100 / 127).radius > 2 * soft.radius, 'it grows steeply with velocity');
 });

@@ -2,6 +2,14 @@
 
 Things that cost time once, or would have. Newest first. Format: date, what happened, what to do. Keep under 150 lines: merge or delete entries that stopped being true.
 
+## 2026-12-20 A drums MIDI from FL Studio ran twice as fast as the song
+
+FL Studio writes a 6/8 project at 247 as 247 quarter notes a minute where the song has 247 eighths, so every player reads the file twice as fast (Hungry Soil's strikes ended at 0:55 instead of 1:49). Its "Pattern" and "Song selection" exports gave the same notes; an EZdrummer track that plays from its own song track exports no notes at all. Fix per song with `drums: { bpm }` (and `firstNote` if the start is off). Ask Damir where the first strike falls; do not fit the MIDI to onsets detected in the mp3: his strikes were snares moved onto the kick note, and dense low-end hits make any fit look good.
+
+## 2026-12-20 Measuring a reaction on screen under software WebGL gave nonsense
+
+Screenshots of the same paused stop differed by up to 6% while zones kept building, and the camera moved between shots at Into the Woods, so brightness comparisons meant nothing. Use stills only to see whether something renders and roughly how it looks. Two more traps from the same work: a second `vite` for the project is refused (`vite:command-lock`; `--bypass-lock` on another port), and killing processes by a pattern in their command line also kills the shell whose command contains that pattern.
+
 ## 2026-12-20 Letters in inline-block boxes lose the font's kerning and letter swaps
 
 The titles come into focus letter by letter, one `<span>` per letter. As `inline-block` each letter was shaped on its own: AKTABYA in the band's font fell apart (no logo spacing, no logo A shapes, the cross T instead of the sentence T). Inline spans are shaped together, and opacity and blur still work on them, so `.lettering .word > span` is inline. Same for anything split into letters in that font. Also: in headless Chrome with software WebGL a frame takes seconds, so CSS transitions hardly advance there; test a transition on a page without the 3D.

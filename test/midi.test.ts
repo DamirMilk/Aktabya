@@ -34,12 +34,14 @@ test('a drums file is read to the millisecond, tempo changes and running status 
   assert.ok(Math.abs(notes[1].t - 0.5) < 1e-9);
   assert.ok(Math.abs(notes[2].t - 1.25) < 1e-9);
   assert.equal(notes[0].channel, 9);
+  assert.ok(Math.abs(notes[1].length - 10 / 960) < 1e-9, 'the hat lasts to its note-off: 10 ticks at 120 bpm');
+  assert.equal(notes[0].length, 0, 'a note without a note-off has no length');
 });
 
 test('its kicks and cymbals, strength from velocity, layered notes as one hit', () => {
   const { kicks, cymbals, counts } = drumsOf(parseMidi(file));
-  assert.deepEqual(kicks, [[0, 1], [1.25, 0.94]]);
-  assert.deepEqual(cymbals, [[0.5, 0.5]]);
+  assert.deepEqual(kicks, [[0, 1, 0], [1.25, 0.94, 0]]);
+  assert.deepEqual(cymbals, [[0.5, 0.5, 0.0104]].map(([t, v, l]) => [t, v, Math.round(l * 1000) / 1000]));
   assert.equal(counts[38], 1);
 });
 

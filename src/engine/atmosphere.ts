@@ -51,11 +51,12 @@ export const atmosphereUniforms = {
 
 /**
  * The fog's holes (`haze`, punched by the kicks): the noise's size in the world (1 / metres), the share
- * of the fog they cover when fully open, how soft their edges are, and how much fog they take away
- * there. Both the share and the depth follow how much the kicks have cleared (their velocity): a soft
- * kick makes small, faint holes, a hard one large, clear ones.
+ * of the fog they cover when fully open, how soft their edges are, and how much of the fog they take
+ * away there at most: 80%, never all of it, even at full velocity. Both the share and the depth follow
+ * how much the kicks have cleared (their velocity, in a straight line): a soft kick makes small, faint
+ * holes, a hard one large, clear ones.
  */
-export const HOLES = { scale: 1 / 40, cover: 0.5, soft: 0.1, depth: 0.9 };
+export const HOLES = { scale: 1 / 40, cover: 0.5, soft: 0.1, depth: 0.8 };
 
 /**
  * The hole noise's value above which 0%, 5%, ... 50% of the fog lies, sampled from the shader's own
@@ -222,7 +223,7 @@ export function applyMusic(music: MusicValues, react: Reaction | undefined, stil
   u.uHit.value = music.hit * motion;
   u.uReact.value.set(fog, motion, 0, 0);
   const open = music.fog * fog;
-  u.uKick.value.set(music.sway * motion, open > 0.005 ? holeEdge(open * HOLES.cover) : 0, music.fogSeed, HOLES.depth * Math.sqrt(open));
+  u.uKick.value.set(music.sway * motion, open > 0.005 ? holeEdge(open * HOLES.cover) : 0, music.fogSeed, HOLES.depth * Math.min(1, open));
   for (let k = 0; k < KICK_SLOTS; k++) {
     const kick = music.kicks[k];
     u.uKickAges.value[k] = kick && motion ? kick.age : 99;

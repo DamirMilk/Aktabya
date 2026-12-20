@@ -20,8 +20,8 @@ export interface MusicFile {
   air: string;
   hits: number[];
   quakes: [number, number][];
-  /** Every stroke of the kick drum: [seconds, strength 0-1]. */
-  kicks: [number, number][];
+  /** Every stroke of the kick drum: [seconds, strength 0-1 (velocity), length of its MIDI note in seconds]. */
+  kicks: ([number, number] | [number, number, number])[];
   /** Every stroke of a cymbal or hi-hat: [seconds, strength 0-1]. */
   cymbals?: [number, number][];
 }
@@ -47,6 +47,8 @@ export interface Envelope {
   strokeStrengths: Float32Array;
   /** 1 for a kick, 0 for a cymbal. */
   strokeKick: Uint8Array;
+  /** How long the world takes to settle after it, in seconds: its MIDI note's length times FOG_LENGTH. */
+  strokeSettle: Float32Array;
 }
 
 export type Curve = 'energy' | 'swell' | 'low' | 'air';
@@ -130,10 +132,22 @@ export const SWAY_DAMPING = 0.45;
 /** Seconds after which a stroke no longer moves the trees. */
 export const SWAY_SECONDS = 1.5;
 
-/** Seconds the fog stays cleared after a kick, before it starts coming back. */
-export const FOG_HOLD = 0.15;
-/** Seconds it then takes to come back: slowly at first, heavy, then settling. */
-export const FOG_RECOVER = 2.5;
+/**
+ * The fog comes back after a kick over its MIDI note's length times this: drawn longer in the DAW, the
+ * fog returns more slowly. Drum notes are usually 30 ms: 0.3 s back; a quarter note at 247 bpm (0.24 s)
+ * 2.4 s; a bar of 6/8 there (0.73 s) about 7 s.
+ */
+export const FOG_LENGTH = 10;
+/** The quickest the fog comes back, seconds (a note too short to see otherwise). */
+export const FOG_QUICKEST = 0.1;
+/** Seconds it comes back over when the note's length is not known. */
+export const FOG_SETTLE = 2.5;
+/** The slowest, seconds, so one held note cannot keep the valley clear for the rest of the song. */
+export const FOG_SLOWEST = 12;
+
+/** How long the fog takes to come back after a kick whose MIDI note lasts `length` seconds. */
+export const settleOf = (length: number | undefined) =>
+  length === undefined || !(length > 0) ? FOG_SETTLE : Math.min(FOG_SLOWEST, Math.max(FOG_QUICKEST, length * FOG_LENGTH));
 
 /** Seconds a stroke's rings spread on the water. */
 export const RING_SECONDS = 1.5;
@@ -144,8 +158,8 @@ const bytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)
 
 export function decode(file: MusicFile): Envelope {
   const strokes = [
-    ...(file.kicks ?? []).map(([t, s]) => [t, s, 1] as const),
-    ...(file.cymbals ?? []).map(([t, s]) => [t, s, 0] as const),
+    ...(file.kicks ?? []).map(([t, s, length]) => [t, s, 1, settleOf(length)] as const),
+    ...(file.cymbals ?? []).map(([t, s]) => [t, s, 0, FOG_SETTLE] as const),
   ].sort((a, b) => a[0] - b[0]);
   return {
     seconds: file.seconds,
@@ -159,6 +173,7 @@ export function decode(file: MusicFile): Envelope {
     strokeTimes: Float64Array.from(strokes, (k) => k[0]),
     strokeStrengths: Float32Array.from(strokes, (k) => k[1]),
     strokeKick: Uint8Array.from(strokes, (k) => k[2]),
+    strokeSettle: Float32Array.from(strokes, (k) => k[3]),
   };
 }
 
@@ -234,21 +249,24 @@ export function swayAt(e: Envelope, seconds: number): number {
   return sway;
 }
 
-/** What is left of one kick's clearing `age` seconds after it: all of it at once, held, then the fog returns. */
-export const cleared = (age: number) =>
-  age <= 0 ? 0 : struck(age) * (1 - smoothstep(Math.min(1, Math.max(0, (age - FOG_HOLD) / FOG_RECOVER))));
+/**
+ * What is left of one kick's clearing `age` seconds after it: all of it at once (within ATTACK), then
+ * the fog comes back over `settle` seconds, slowly at first, heavy, then settling.
+ */
+export const cleared = (age: number, settle: number) =>
+  age <= 0 || age >= settle ? 0 : struck(age) * (1 - smoothstep(age / settle));
 
 /**
  * How much of the fog the kicks have cleared at `seconds`. Each kick clears as much as its velocity, at
  * once, on top of what the kicks before it left clear (so every kick shows, and the fog never clears
- * past all of it); then the fog comes back over FOG_RECOVER.
+ * past all of it); then the fog comes back over the kick's own settling time (its note's length).
  */
 export function fogAt(e: Envelope, seconds: number): { open: number; seed: number } {
   let fog = 1;
   for (let i = lastStroke(e, seconds); i >= 0; i--) {
     const age = seconds - e.strokeTimes[i];
-    if (age > FOG_HOLD + FOG_RECOVER) break;
-    if (e.strokeKick[i]) fog *= 1 - e.strokeStrengths[i] * cleared(age);
+    if (age > FOG_SLOWEST) break;
+    if (e.strokeKick[i]) fog *= 1 - e.strokeStrengths[i] * cleared(age, e.strokeSettle[i]);
   }
   return { open: 1 - fog, seed: 0 };
 }

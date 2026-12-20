@@ -10,7 +10,10 @@ export const CYMBAL_NOTES = [42, 44, 46, 49, 51, 52, 53, 55, 57, 59];
 /** Two hits of the same kind closer than this (seconds) are one (layered notes in the DAW). */
 export const SAME_HIT = 0.005;
 
-/** Every note-on in the file: seconds from its start, note number, velocity 1-127, channel 0-15. */
+/**
+ * Every note in the file: seconds from its start, how long it lasts (to its note-off, seconds), note
+ * number, velocity 1-127, channel 0-15.
+ */
 export function parseMidi(bytes) {
   const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   let p = 0;
@@ -49,6 +52,7 @@ export function parseMidi(bytes) {
     t++;
     let tick = 0;
     let status = 0;
+    const open = {};
     while (p < end) {
       tick += vlq();
       const b = data[p];
@@ -73,13 +77,28 @@ export function parseMidi(bytes) {
       const kind = status & 0xf0;
       const a = data[p++];
       const v = kind === 0xc0 || kind === 0xd0 ? 0 : data[p++];
-      if (kind === 0x90 && v > 0) notes.push({ tick, note: a, velocity: v, channel: status & 15 });
+      const channel = status & 15;
+      if (kind === 0x90 && v > 0) {
+        const note = { tick, end: null, note: a, velocity: v, channel };
+        notes.push(note);
+        (open[`${channel}:${a}`] ??= []).push(note);
+      } else if (kind === 0x80 || (kind === 0x90 && v === 0)) {
+        // A note-off ends the oldest note still sounding on that key.
+        const sounding = open[`${channel}:${a}`];
+        const note = sounding?.shift();
+        if (note) note.end = tick;
+      }
     }
     p = end;
   }
 
   const seconds = timeOf(division, tempos);
-  return notes.map((n) => ({ t: seconds(n.tick), note: n.note, velocity: n.velocity, channel: n.channel })).sort((a, b) => a.t - b.t);
+  return notes
+    .map((n) => {
+      const t = seconds(n.tick);
+      return { t, length: n.end === null ? 0 : seconds(n.end) - t, note: n.note, velocity: n.velocity, channel: n.channel };
+    })
+    .sort((a, b) => a.t - b.t);
 }
 
 /** Ticks to seconds: by the tempo map (default 120 bpm), or SMPTE frames when the file counts in them. */
@@ -102,8 +121,9 @@ function timeOf(division, tempos) {
 }
 
 /**
- * The kicks and cymbals of a drum part, each [seconds, strength 0-1 from velocity], in time order,
- * plus how many notes of each number there were (for the printout: other drums are not used yet).
+ * The kicks and cymbals of a drum part, each [seconds, strength 0-1 from velocity, length in seconds],
+ * in time order, plus how many notes of each number there were (for the printout: other drums are not
+ * used yet). The length is the note's own, as drawn in the DAW: how long the world takes to settle.
  */
 export function drumsOf(notes) {
   const pick = (numbers) => {
@@ -112,10 +132,12 @@ export function drumsOf(notes) {
       if (!numbers.includes(n.note)) continue;
       const strength = n.velocity / 127;
       const last = hits[hits.length - 1];
-      if (last && n.t - last[0] < SAME_HIT) last[1] = Math.max(last[1], strength);
-      else hits.push([n.t, strength]);
+      if (last && n.t - last[0] < SAME_HIT) {
+        last[1] = Math.max(last[1], strength);
+        last[2] = Math.max(last[2], n.length);
+      } else hits.push([n.t, strength, n.length]);
     }
-    return hits.map(([t, s]) => [Math.round(t * 1000) / 1000, Math.round(s * 100) / 100]);
+    return hits.map(([t, s, l]) => [Math.round(t * 1000) / 1000, Math.round(s * 100) / 100, Math.round(l * 1000) / 1000]);
   };
   const counts = {};
   for (const n of notes) counts[n.note] = (counts[n.note] ?? 0) + 1;

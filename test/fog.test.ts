@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HOLE_EDGES, holeEdge } from '../src/engine/atmosphere.ts';
+import { applyMusic, atmosphereUniforms, HOLE_EDGES, holeEdge } from '../src/engine/atmosphere.ts';
+import { SILENT } from '../src/engine/music.ts';
 
 // The shader's hash13 and vnoise (noiseGLSL in atmosphere.ts), in JavaScript, to check HOLE_EDGES.
 function hash13(x: number, y: number, z: number): number {
@@ -37,4 +38,16 @@ test('HOLE_EDGES clear the share of the fog they say', () => {
     assert.ok(Math.abs(cleared - share) < 0.02, `edge for ${share} clears ${cleared.toFixed(3)}`);
   }
   assert.equal(HOLE_EDGES.length, 11);
+});
+
+test('a kick at full velocity clears 80% of the fog in its holes, never all of it; a softer one less', () => {
+  const depth = (fog: number) => {
+    applyMusic({ ...SILENT, index: 0, fog }, { fog: 1 }, false);
+    return atmosphereUniforms.uKick.value.w;
+  };
+  assert.ok(Math.abs(depth(1) - 0.8) < 1e-9);
+  assert.ok(Math.abs(depth(0.5) - 0.4) < 1e-9, 'in a straight line with velocity');
+  assert.equal(depth(0), 0);
+  applyMusic({ ...SILENT, index: 0, fog: 1 }, { fog: 1 }, true);
+  assert.equal(atmosphereUniforms.uKick.value.y, 0, 'nothing with reduced motion');
 });

@@ -131,7 +131,7 @@ try {
     fields.cymbals = drums ? drums.cymbals : [];
     const envelope = { version: ENVELOPE_VERSION, mp3: s.mp3Hash, drums: s.drumsHash, analysis: analysisSum, ...fields };
     writeFileSync(s.envelope, `${JSON.stringify(envelope, null, 2)}\n`);
-    print(s, envelope, report, Date.now() - started, drums && { ...drums, offset: offsetOf(drums.kicks, heard) });
+    print(s, envelope, report, Date.now() - started, drums && { ...drums, offset: offsetOf(drums.kicks, heard), atZero: offsetOf(drums.kicks, heard, 0) ?? { matched: 0 } });
   }
 } catch (error) {
   for (const s of todo.filter((t) => !failed.includes(t) && !t.done)) fail(s, error.message ?? String(error));
@@ -167,12 +167,17 @@ function print(s, envelope, report, ms, drums) {
     const notes = Object.entries(drums.counts).map(([n, c]) => `${n}${names[n] ? ` ${names[n]}` : ''} x${c}`).join(', ');
     console.log(`  drums   ${envelope.kicks.length} kicks, ${envelope.cymbals.length} cymbal strokes  [notes: ${notes}]`);
     const o = drums.offset;
+    const at0 = drums.atZero;
     if (!o) console.log('  timing  cannot be checked: no kicks heard in the mp3 to compare with');
-    else if (Math.abs(o.shift) <= 0.01) console.log(`  timing  the drums file lines up with the mp3 (${Math.round(o.matched * 100)}% of its kicks heard there)`);
+    else if (Math.abs(o.shift) <= 0.01 || o.matched <= at0.matched + 0.1)
+      console.log(
+        `  timing  ${Math.round(at0.matched * 100)}% of its kicks land on a kick heard in the mp3 (within 15 ms)` +
+          (at0.matched < 0.9 ? `; the rest have no kick in the mp3 where the MIDI puts them` : ''),
+      );
     else
       console.log(
-        `::warning::${s.key}: the drums file is ${Math.abs(o.shift * 1000)} ms ${o.shift > 0 ? 'later' : 'earlier'} than the mp3 ` +
-          `(${Math.round(o.matched * 100)}% of its kicks heard there at that shift). Export both from the same start, or tell Claude the offset.`,
+        `::warning::${s.key}: the drums file looks ${Math.abs(o.shift * 1000)} ms ${o.shift > 0 ? 'later' : 'earlier'} than the mp3 ` +
+          `(${Math.round(o.matched * 100)}% of its kicks heard there at that shift, ${Math.round(at0.matched * 100)}% without). Export both from the same start, or tell Claude the offset.`,
       );
   }
   console.log(

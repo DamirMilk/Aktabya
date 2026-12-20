@@ -4,21 +4,31 @@ interface Props {
   text: string;
   as: 'h1' | 'h2';
   visible: boolean;
-  width?: number;
-  weight?: number;
+  /** The band's name on the start page is the biggest; an album title next; a song's title smaller still. */
+  size?: 'band' | 'album' | 'song';
 }
 
-/** Big title that comes into focus letter by letter. Scales down until its longest word fits. */
-export function Lettering({ text, as: Tag, visible, width = 100, weight = 700 }: Props) {
+/** Average advance of a letter in the Aktabya font, in em, from the widest real title words (AKTABYA, Bank). */
+const LETTER = 0.56;
+/** The gap between words (`.word` margin), in letters. */
+const GAP = 0.24 / LETTER;
+
+/**
+ * Big title that comes into focus letter by letter. Scales down until its longest word fits the screen
+ * (--fit), and a long title until the whole of it fits in about two lines of 70% of the screen (--fit-all).
+ */
+export function Lettering({ text, as: Tag, visible, size = 'album' }: Props) {
   const words = text.split(' ');
   const longest = Math.max(...words.map((w) => w.length));
+  const all = words.reduce((sum, w) => sum + w.length, 0) + GAP * (words.length - 1);
   let n = 0;
   return (
     <Tag
       className="lettering"
+      data-size={size}
       data-visible={visible}
       aria-label={text}
-      style={{ '--fit': 100 / (longest * (0.2 + width * 0.0052)), fontStretch: `${width}%`, fontWeight: weight } as CSSProperties}
+      style={{ '--fit': 100 / (longest * LETTER), '--fit-all': 140 / (all * LETTER) } as CSSProperties}
     >
       {words.map((word, i) => (
         <span key={i} className="word" aria-hidden="true">

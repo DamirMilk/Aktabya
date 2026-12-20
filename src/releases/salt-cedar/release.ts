@@ -9,7 +9,6 @@ export default defineRelease({
 
   ink: '#fffaf0',
   align: 'left',
-  lettering: { width: 128, weight: 760 },
   arrival: 'flare',
 
   atmosphere: {

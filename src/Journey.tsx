@@ -322,7 +322,7 @@ export function Journey({ band, stops: all }: { band: Band; stops: Stop[] }) {
         )}
       </div>
 
-      <Header band={band} visible={entered} onHome={goHome} soundOn={soundOn} onSound={switchSound} repeat={repeat} onRepeat={switchRepeat} background={background} onBackground={switchBackground} playing={playing} onPlay={playOrPause} />
+      <Header band={band} album={stop.title} visible={entered} onHome={goHome} soundOn={soundOn} onSound={switchSound} repeat={repeat} onRepeat={switchRepeat} background={background} onBackground={switchBackground} playing={playing} onPlay={playOrPause} />
 
       <main>
         {stops.map((s, i) => {

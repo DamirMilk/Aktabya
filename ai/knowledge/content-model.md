@@ -16,7 +16,7 @@ public/audio/foggy-valley/01-arrival.mp3
 - A leading underscore hides a folder (`_foggy-valley/`) or a song file (`songs/_04-draft.ts`). `add-song` still counts hidden files when it picks the next number.
 - Song files must match `NN-slug.ts`, or the site throws at startup with the file name.
 - Albums are ordered by `date` (`band.order` in `src/site.config.ts`), songs by track number. The start page's covers and Play all follow the same order.
-- Covers are found by glob in `src/ui/covers.ts`: `cover.*` before `snapshot.*`. Neither: the world's sky. A snapshot or the sky gets the band's name and the title over it (`Cover` in `src/ui/Start.tsx`: the release's `lettering` and `ink`, on a band of `scrimOf` its sky); a `cover.*` is shown untouched.
+- Covers are found by glob in `src/ui/covers.ts`: `cover.*` before `snapshot.*`. Neither: the world's sky. A snapshot or the sky gets the band's name and the title over it (`Cover` in `src/ui/Start.tsx`: the band's font and the release's `ink`, on a band of `scrimOf` its sky); a `cover.*` is shown untouched.
 
 ## Colour
 
@@ -29,7 +29,9 @@ AKTABYA's look is deliberate, and colour is the strictest part of it: **one colo
 
 ## Album (`Release` in `src/engine/types.ts`)
 
-Texts (`title`, `type` single|ep|lp, `date`, `tagline`, `links`), looks (`ink`, `align`, `lettering`, `atmosphere`), `arrival` transition, `pace`, `glide`, `sound.ambience`, `scene`, and the camera's way through: `arrive: View[]` and `leave: View[]`, each at least one view.
+Texts (`title`, `type` single|ep|lp, `date`, `tagline`, `links`), looks (`ink`, `align`, `atmosphere`), `arrival` transition, `pace`, `glide`, `sound.ambience`, `scene`, and the camera's way through: `arrive: View[]` and `leave: View[]`, each at least one view.
+
+Titles have no per-album look: the band name and every album and song title are set in the band's own font, Aktabya (`public/fonts/`, built by `tools/font/`). Damir chose one lettering for all worlds on 2026-12-20; the old `lettering` width and weight are gone.
 
 - `pace` scales all of the world's scrolling: 1 normal, below 1 less, above 1 more. Foggy Valley uses 0.85, because twelve songs and 23 `via` points made 36 screens.
 - `atmosphere.fog.base` is the height where the fog is at full `density`; it thins with `height` above it and thickens below. Default 0. Worlds that climb move it up per song (see Song).

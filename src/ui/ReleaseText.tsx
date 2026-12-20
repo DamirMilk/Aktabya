@@ -24,6 +24,7 @@ export function scrimOf(ink: string, sky: { zenith: string; horizon: string }): 
 
 interface CardProps {
   stop: Stop;
+  size?: 'album' | 'song';
   /** A song's own ink and sky, where it has them. */
   song?: SongStop;
   visible: boolean;
@@ -36,7 +37,7 @@ interface CardProps {
   children?: ReactNode;
 }
 
-function Card({ stop, song, visible, facts, title, tagline, links, action, children }: CardProps) {
+function Card({ stop, size, song, visible, facts, title, tagline, links, action, children }: CardProps) {
   const scrim = scrimOf(song?.ink ?? stop.ink, { ...stop.atmosphere.sky, ...song?.atmosphere?.sky });
   return (
     <div className="release" data-align={stop.align ?? 'left'} data-visible={visible} inert={!visible} style={{ '--scrim': scrim } as CSSProperties}>
@@ -45,7 +46,7 @@ function Card({ stop, song, visible, facts, title, tagline, links, action, child
           <span key={f}>{f}</span>
         ))}
       </p>
-      <Lettering as="h2" text={title} visible={visible} {...stop.lettering} />
+      <Lettering as="h2" text={title} visible={visible} size={size} />
       {tagline && <p className="tagline">{tagline}</p>}
       {action}
 
@@ -113,9 +114,8 @@ export function AlbumText({ stop, index, visible, onPlay }: { stop: Stop; index:
   );
 }
 
-/** Shown while the camera stands at a song. */
+/** Shown while the camera stands at a song. The album's name is in the header, so the song only says which track it is. */
 export function SongText({ stop, song, visible }: { stop: Stop; song: SongStop; visible: boolean }) {
-  return (
-    <Card stop={stop} song={song} visible={visible} facts={[`${song.number}. ${stop.title}`, when(song.date)]} title={song.title} tagline={song.tagline} links={song.links} />
-  );
+  const facts = stop.songs.length > 1 ? [`Track ${song.number}`, when(song.date)] : [when(song.date)];
+  return <Card stop={stop} size="song" song={song} visible={visible} facts={facts} title={song.title} tagline={song.tagline} links={song.links} />;
 }

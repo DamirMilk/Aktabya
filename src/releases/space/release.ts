@@ -10,7 +10,6 @@ export default defineRelease({
 
   ink: '#e9eefc',
   align: 'right',
-  lettering: { width: 150, weight: 300 },
   arrival: 'warp',
 
   atmosphere: {

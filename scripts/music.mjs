@@ -13,12 +13,14 @@ import { createServer } from 'node:http';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { openChrome } from './chrome.mjs';
+import { drumsOf, offsetOf, parseMidi } from './midi.mjs';
 import { lengthOf } from './mp3-length.mjs';
 import * as analysis from './music-analysis.mjs';
 import {
   ENVELOPE_VERSION,
   analysisFile,
   analysisHash,
+  drumsHash,
   fileHash,
   isCurrent,
   readEnvelope,
@@ -48,8 +50,9 @@ const analysisSum = analysisHash();
 const todo = [];
 for (const s of all) {
   s.mp3Hash = fileHash(s.mp3);
+  s.drumsHash = drumsHash(s.drums);
   s.stored = readEnvelope(s.envelope);
-  if (force || !isCurrent(s.stored, s.mp3Hash, analysisSum)) todo.push(s);
+  if (force || !isCurrent(s.stored, s.mp3Hash, analysisSum, s.drumsHash)) todo.push(s);
 }
 if (!todo.length) {
   console.log(`Every envelope is current (${all.length} song${all.length === 1 ? '' : 's'} with an mp3).`);
@@ -113,9 +116,22 @@ try {
       continue;
     }
     const { report, ...fields } = JSON.parse(value);
-    const envelope = { version: ENVELOPE_VERSION, mp3: s.mp3Hash, analysis: analysisSum, ...fields };
+    // The rhythm comes only from the song's drums file; without one the world does not answer it.
+    let drums = null;
+    if (s.drumsHash) {
+      try {
+        drums = drumsOf(parseMidi(readFileSync(s.drums)));
+      } catch (error) {
+        fail(s, `its drums file cannot be read (${error.message})`);
+        continue;
+      }
+    }
+    const heard = fields.kicks;
+    fields.kicks = drums ? drums.kicks : [];
+    fields.cymbals = drums ? drums.cymbals : [];
+    const envelope = { version: ENVELOPE_VERSION, mp3: s.mp3Hash, drums: s.drumsHash, analysis: analysisSum, ...fields };
     writeFileSync(s.envelope, `${JSON.stringify(envelope, null, 2)}\n`);
-    print(s, envelope, report, Date.now() - started);
+    print(s, envelope, report, Date.now() - started, drums && { ...drums, offset: offsetOf(drums.kicks, heard) });
   }
 } catch (error) {
   for (const s of todo.filter((t) => !failed.includes(t) && !t.done)) fail(s, error.message ?? String(error));
@@ -126,7 +142,7 @@ try {
 
 if (failed.length && !CI) process.exit(1);
 
-function print(s, envelope, report, ms) {
+function print(s, envelope, report, ms, drums) {
   s.done = true;
   const time = (t) => `${lengthOf(Math.floor(t))}${(t % 1).toFixed(2).slice(1)}`;
   const curve = (name, [lo, hi]) => {
@@ -144,16 +160,21 @@ function print(s, envelope, report, ms) {
       `  [flux p5 ${f5}, p50 ${f50}, p98 ${f98}; floor ${analysis.HIT_FLOOR}]`,
   );
   const quakes = envelope.quakes.length ? envelope.quakes.map(([t, strength]) => `${time(t)} (${strength})`).join(', ') : 'none';
-  const [k5, k50, k98] = report.kickPeaks;
-  const [s5, s50, s98] = report.kickStrengths;
-    console.log(
-    `  kicks   ${envelope.kicks.length} (${(envelope.kicks.length / envelope.seconds).toFixed(2)} a second)` +
-      `  [peak p5 ${k5}, p50 ${k50}, p98 ${k98} dBFS; strength p5 ${s5}, p50 ${s50}, p98 ${s98}; floor ${analysis.KICK_FLOOR}]`,
-  );
-  const [c5, c50, c98] = report.cymbalPeaks;
-  console.log(
-    `  cymbals ${envelope.cymbals.length} (${(envelope.cymbals.length / envelope.seconds).toFixed(2)} a second)  [peak p5 ${c5}, p50 ${c50}, p98 ${c98} dBFS; floor ${analysis.CYMBAL_FLOOR}]`,
-  );
+  if (!drums) {
+    console.log(`  drums   none: the world does not answer this song (put its drum part, exported from the DAW, at ${relative(root, s.drums)})`);
+  } else {
+    const names = { 35: 'kick', 36: 'kick', 38: 'snare', 40: 'snare', 42: 'closed hat', 44: 'pedal hat', 46: 'open hat', 49: 'crash', 51: 'ride', 57: 'crash', 59: 'ride' };
+    const notes = Object.entries(drums.counts).map(([n, c]) => `${n}${names[n] ? ` ${names[n]}` : ''} x${c}`).join(', ');
+    console.log(`  drums   ${envelope.kicks.length} kicks, ${envelope.cymbals.length} cymbal strokes  [notes: ${notes}]`);
+    const o = drums.offset;
+    if (!o) console.log('  timing  cannot be checked: no kicks heard in the mp3 to compare with');
+    else if (Math.abs(o.shift) <= 0.01) console.log(`  timing  the drums file lines up with the mp3 (${Math.round(o.matched * 100)}% of its kicks heard there)`);
+    else
+      console.log(
+        `::warning::${s.key}: the drums file is ${Math.abs(o.shift * 1000)} ms ${o.shift > 0 ? 'later' : 'earlier'} than the mp3 ` +
+          `(${Math.round(o.matched * 100)}% of its kicks heard there at that shift). Export both from the same start, or tell Claude the offset.`,
+      );
+  }
   console.log(
     `  quakes  ${quakes}  [sub-bass peak ${report.subPeak} dBFS, loudest rise ${report.subRise ?? 'none'} dBFS; floor ${analysis.QUAKE_FLOOR}]`,
   );

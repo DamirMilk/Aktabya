@@ -1,9 +1,13 @@
 import { journey } from './journey';
+import { sound, SYNC_SECONDS } from './sound';
 
 /**
  * In development, M shows what the world hears from its song: small bars in a corner (the latest kick,
  * how far the trees swing, how open the fog's holes are, the loudness), and which world they are for.
  * Read from `journey.music`, after the gate.
+ *
+ * [ and ] move the reaction 5 ms later or earlier against the sound, to line it up with the drums by
+ * eye on this machine's speakers. Put the number you settle on in SYNC_SECONDS (sound.ts).
  */
 const NAMES = ['kick', 'sway', 'fog', 'energy'] as const;
 const valueOf = (name: (typeof NAMES)[number]) => {
@@ -23,7 +27,8 @@ export function installMusicMeter(): () => void {
     const m = journey.music;
     NAMES.forEach((name, i) => (bars[i].style.width = `${Math.round(valueOf(name) * 100)}%`));
     const world = journey.stops[m.index]?.slug ?? 'none';
-    label.textContent = `music: ${world}${m.quake ? `  quake ${m.quake.strength.toFixed(2)}` : ''}`;
+    const sync = Math.round((SYNC_SECONDS + sound.sync) * 1000);
+    label.textContent = `music: ${world}  sync ${sync > 0 ? '+' : ''}${sync} ms ([ ])${m.quake ? `  quake ${m.quake.strength.toFixed(2)}` : ''}`;
     frame = requestAnimationFrame(draw);
   };
 
@@ -60,8 +65,16 @@ export function installMusicMeter(): () => void {
   };
 
   const down = (e: KeyboardEvent) => {
-    if (e.code !== 'KeyM' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target instanceof HTMLElement && e.target.closest('input, textarea')) return;
+    if (e.code === 'BracketLeft' || e.code === 'BracketRight') {
+      sound.sync += e.code === 'BracketRight' ? 0.005 : -0.005;
+      const ms = Math.round((SYNC_SECONDS + sound.sync) * 1000);
+      console.info(`[music] sync ${ms > 0 ? '+' : ''}${ms} ms: the world reacts ${ms >= 0 ? `${ms} ms earlier` : `${-ms} ms later`} than the browser says the sound is heard`);
+      if (!box) show();
+      return;
+    }
+    if (e.code !== 'KeyM') return;
     if (box) hide();
     else show();
   };

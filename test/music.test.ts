@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as m from '../scripts/music-analysis.mjs';
-import { analysisHash, fileHash, isCurrent, readEnvelope, songsWithAudio, sourceHash } from '../scripts/music-files.mjs';
+import { analysisHash, drumsHash, fileHash, isCurrent, readEnvelope, songsWithAudio, sourceHash } from '../scripts/music-files.mjs';
 import { mp3Seconds } from '../scripts/mp3-length.mjs';
 import {
   ATTACK, CYMBAL_WEIGHT, decode, faded, FOG_BAR, FOG_CLOSE, fogAt, GATE_SECONDS, HIT_ATTACK, HIT_DECAY, hitAt, KICK_SLOTS, QUAKE_SECONDS,
@@ -191,7 +191,7 @@ const analysis = analysisHash();
 for (const s of (await songsWithAudio()).filter((s) => s.present)) {
   test(`the envelope of ${s.key} fits its mp3`, (t) => {
     const envelope = readEnvelope(s.envelope);
-    if (!isCurrent(envelope, fileHash(s.mp3), analysis)) {
+    if (!isCurrent(envelope, fileHash(s.mp3), analysis, drumsHash(s.drums))) {
       t.skip(`${envelope ? 'stale' : 'missing'}: run npm run music ${s.key}`);
       return;
     }
@@ -254,7 +254,7 @@ const beat: [number, number][] = Array.from({ length: 60 }, (_, i) => [i * 0.5, 
 const hats: [number, number][] = Array.from({ length: 60 }, (_, i) => [i * 0.5 + 0.25, 0.8]);
 const beating = envelope(new Array(600).fill(0), [], [], beat, hats);
 
-test('a stroke throws a tree at once: out to 1 within ATTACK, back past rest, settling', () => {
+test('a kick throws a tree at once: out to 1 within ATTACK, back past rest, settling', () => {
   assert.equal(swing(0), 0);
   assert.ok(swing(ATTACK) > 0.9, 'nearly all of it within ATTACK');
   assert.ok(swing(0.02) > 0.8, 'and most of it still there 20 ms after the stroke');
@@ -265,7 +265,7 @@ test('a stroke throws a tree at once: out to 1 within ATTACK, back past rest, se
   assert.equal(swayAt(beating, -1), 0);
   assert.ok(swayAt(beating, 10.01) > 0.4, 'a kick throws the trees');
   const kickOnly = envelope(new Array(600).fill(0), [], [], beat);
-  assert.ok(swayAt(beating, 10.26) - swayAt(kickOnly, 10.26) > 0.2, 'a cymbal shakes them too');
+  assert.equal(swayAt(beating, 10.26), swayAt(kickOnly, 10.26), 'the trees answer only kicks');
 });
 
 test('every kick punches the fog open at once, as far as it is strong, closing over FOG_CLOSE', () => {
@@ -284,6 +284,8 @@ test('the shaders get the last few strokes, newest first, cymbals lighter', () =
   for (let k = 1; k < strokes.length; k++) assert.ok(strokes[k].age > strokes[k - 1].age);
   for (const k of strokes) assert.ok(k.age >= 0 && k.age < SWAY_SECONDS);
   assert.ok(Math.abs(strokes[0].strength - 0.8 * CYMBAL_WEIGHT) < 1e-6, 'the newest is the cymbal at 10.25');
+  assert.equal(strokes[0].kick, false);
+  assert.equal(strokes[1].kick, true);
   assert.deepEqual(ringingAt(beating, -1), []);
 });
 

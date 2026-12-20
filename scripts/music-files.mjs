@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const ENVELOPE_VERSION = 1;
+export const ENVELOPE_VERSION = 2;
 export const root = join(import.meta.dirname, '..');
 export const analysisFile = join(root, 'scripts', 'music-analysis.mjs');
 const releases = join(root, 'src', 'releases');
@@ -19,7 +19,9 @@ const sha1 = (data) => createHash('sha1').update(data).digest('hex');
  * every committed envelope for stale.
  */
 export const sourceHash = (text) => sha1(text.replace(/\r\n?/g, '\n'));
-export const analysisHash = () => sourceHash(readFileSync(analysisFile, 'utf8'));
+/** The analysis and the drums file reader together: a change to either makes every envelope again. */
+export const analysisHash = () =>
+  sourceHash(readFileSync(analysisFile, 'utf8') + readFileSync(join(root, 'scripts', 'midi.mjs'), 'utf8'));
 export const fileHash = (path) => sha1(readFileSync(path));
 
 /**
@@ -43,6 +45,8 @@ export async function songsWithAudio() {
         mp3,
         present: existsSync(mp3),
         envelope: join(releases, album, 'songs', `${name}.music.json`),
+        // The song's drum part, exported from the DAW: the only source of the world's rhythm.
+        drums: join(releases, album, 'songs', `${name}.drums.mid`),
       });
     }
   }
@@ -59,6 +63,9 @@ export function readEnvelope(path) {
   }
 }
 
-/** Whether an envelope was made from this mp3 with this analysis. */
-export const isCurrent = (envelope, mp3Hash, analysis) =>
-  envelope?.version === ENVELOPE_VERSION && envelope.mp3 === mp3Hash && envelope.analysis === analysis;
+/** The drums file's hash, or null when the song has none. */
+export const drumsHash = (path) => (existsSync(path) ? fileHash(path) : null);
+
+/** Whether an envelope was made from this mp3 and drums file (or none) with this analysis. */
+export const isCurrent = (envelope, mp3Hash, analysis, drums = null) =>
+  envelope?.version === ENVELOPE_VERSION && envelope.mp3 === mp3Hash && envelope.analysis === analysis && (envelope.drums ?? null) === drums;

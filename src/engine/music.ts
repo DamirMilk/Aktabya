@@ -1,12 +1,12 @@
 /**
  * How a world answers the song being heard, read from the song's envelope (made offline by
- * `npm run music`, see scripts/music-analysis.mjs). Pure maths, no DOM, no fetching: `musicFiles.ts`
- * loads the envelopes, `sound.ts` reads them at the song's position every frame (at what comes out of
- * the speakers, the output latency taken off).
+ * `npm run music`). Pure maths, no DOM, no fetching: `musicFiles.ts` loads the envelopes, `sound.ts`
+ * reads them at the song's position every frame (at what comes out of the speakers).
  *
- * The world answers the rhythm only, and at once: every stroke of the kick drum punches holes in the
- * fog, throws the trees outwards and rings the water, within ATTACK of being heard; every stroke of a
- * cymbal shakes the trees and rings the water more lightly. Each then dies away on its own.
+ * The world answers the rhythm only, and at once. The strokes come from the song's drum part, exported
+ * from the DAW as `<NN-slug>.drums.mid` (scripts/midi.mjs): every kick punches holes in the fog, throws
+ * the trees outwards and rings the water, within ATTACK of being heard; every cymbal rings the water
+ * more lightly. Each then dies away on its own.
  */
 
 /** An envelope as stored in `<NN-slug>.music.json`. */
@@ -61,6 +61,8 @@ export interface Stroke {
   strength: number;
   /** Its number in the song, so each rings in other places. */
   id: number;
+  /** A kick (the trees answer only kicks), or a cymbal. */
+  kick: boolean;
 }
 
 /** What the world hears this frame. All 0 (and nothing moving) when no song of world `index` is heard. */
@@ -118,7 +120,7 @@ export const GATE_SECONDS = 0.5;
 
 /** Seconds from a stroke being heard to its full effect: at once (a frame is 16 ms). */
 export const ATTACK = 0.01;
-/** How hard a cymbal moves the trees and the water, against a kick of the same strength. */
+/** How hard a cymbal rings the water, against a kick of the same strength. */
 export const CYMBAL_WEIGHT = 0.4;
 
 /**
@@ -226,11 +228,11 @@ export const swing = (age: number) =>
 
 const weight = (e: Envelope, i: number) => e.strokeStrengths[i] * (e.strokeKick[i] ? 1 : CYMBAL_WEIGHT);
 
-/** How far the strokes throw the trees at `seconds`: every stroke of the last SWAY_SECONDS. */
+/** How far the kicks throw the trees at `seconds`: every kick of the last SWAY_SECONDS. */
 export function swayAt(e: Envelope, seconds: number): number {
   let sway = 0;
   for (let i = lastStroke(e, seconds); i >= 0 && seconds - e.strokeTimes[i] < SWAY_SECONDS; i--) {
-    sway += weight(e, i) * swing(seconds - e.strokeTimes[i]);
+    if (e.strokeKick[i]) sway += e.strokeStrengths[i] * swing(seconds - e.strokeTimes[i]);
   }
   return sway;
 }
@@ -254,7 +256,7 @@ export function ringingAt(e: Envelope, seconds: number): Stroke[] {
   for (let i = lastStroke(e, seconds); i >= 0 && out.length < KICK_SLOTS; i--) {
     const age = seconds - e.strokeTimes[i];
     if (age >= SWAY_SECONDS) break;
-    out.push({ age, strength: weight(e, i), id: i });
+    out.push({ age, strength: weight(e, i), id: i, kick: e.strokeKick[i] === 1 });
   }
   return out;
 }

@@ -64,6 +64,13 @@ const AMBIENCE = Math.sqrt(0.3);
  */
 const DUCK_DB = 45;
 
+/**
+ * Seconds the world's reaction is moved against what the browser says comes out of the speakers:
+ * positive makes it come earlier. Found by eye with [ and ] in `npm run dev` (see musicMeter.ts),
+ * for when the browser's own output latency is wrong.
+ */
+export const SYNC_SECONDS = 0;
+
 /** The longest step the song clock takes at once, in seconds: a long stall still counts, a sleeping laptop does not. */
 const MAX_STEP = 5;
 
@@ -205,6 +212,8 @@ class Sound {
 
   /** The reaction comes in and settles over GATE_SECONDS (see music.ts). */
   private gate = 0;
+  /** In `npm run dev` only: a further shift of the reaction, set with [ and ] (seconds, + earlier). */
+  sync = 0;
   /** The envelope's values when the song was last heard; held while the gate lets them settle. */
   private heard: MusicValues = SILENT;
 
@@ -224,7 +233,7 @@ class Sound {
     const heard = !!envelope && !!audio && this.enabled && !audio.paused && !audio.ended && !audio.error;
     if (heard) {
       const latency = this.ctx ? this.ctx.outputLatency || this.ctx.baseLatency || 0 : 0;
-      this.heard = valuesAt(envelope, focus!.index, Math.max(0, audio.currentTime - latency));
+      this.heard = valuesAt(envelope, focus!.index, Math.max(0, audio.currentTime - latency + SYNC_SECONDS + this.sync));
     } else if (this.heard.quake || this.heard.kicks.length) {
       // Held while the gate lets the world settle; nothing new rings or quakes meanwhile.
       this.heard = { ...this.heard, quake: null, kicks: [] };

@@ -43,8 +43,10 @@ export const atmosphereUniforms = {
   uKickAges: { value: new Float32Array(KICK_SLOTS).fill(99) },
   /** ...their strength (at the world's motion strength)... */
   uKickStrengths: { value: new Float32Array(KICK_SLOTS) },
-  /** ...and their number in the song, so each rings in other places. */
+  /** ...their number in the song, so each rings in other places... */
   uKickIds: { value: new Float32Array(KICK_SLOTS) },
+  /** ...and 1 for a kick, 0 for a cymbal (the trees answer only kicks). */
+  uKickKinds: { value: new Float32Array(KICK_SLOTS) },
 };
 
 /**
@@ -74,12 +76,12 @@ export function holeEdge(share: number): number {
  */
 export const musicGLSL = /* glsl */ `
 uniform vec4 uMusic, uReact, uKick;
-uniform float uHit, uKickAges[${KICK_SLOTS}], uKickStrengths[${KICK_SLOTS}], uKickIds[${KICK_SLOTS}];
+uniform float uHit, uKickAges[${KICK_SLOTS}], uKickStrengths[${KICK_SLOTS}], uKickIds[${KICK_SLOTS}], uKickKinds[${KICK_SLOTS}];
 `;
 
 /**
- * For vertex shaders, after musicGLSL: how far the strokes throw a thing `delay` seconds after the
- * camera hears them (they roll out from the listener). The same curve as `swing` in music.ts.
+ * For vertex shaders, after musicGLSL: how far the kicks throw a thing `delay` seconds after the
+ * camera hears them. The same curve as `swing` in music.ts.
  */
 export const kickSwayGLSL = /* glsl */ `
 float kickSway(float delay){
@@ -87,7 +89,7 @@ float kickSway(float delay){
   for (int k = 0; k < ${KICK_SLOTS}; k++) {
     float age = uKickAges[k] - delay;
     if (age <= 0. || age >= ${SWAY_SECONDS.toFixed(2)}) continue;
-    push += uKickStrengths[k] * min(1., age / ${ATTACK.toFixed(3)}) * exp(-${(SWAY_DAMPING * 2 * Math.PI * SWAY_HZ).toFixed(4)} * age)
+    push += uKickKinds[k] * uKickStrengths[k] * min(1., age / ${ATTACK.toFixed(3)}) * exp(-${(SWAY_DAMPING * 2 * Math.PI * SWAY_HZ).toFixed(4)} * age)
       * cos(${(2 * Math.PI * SWAY_HZ * Math.sqrt(1 - SWAY_DAMPING * SWAY_DAMPING)).toFixed(4)} * age);
   }
   return push;
@@ -225,5 +227,6 @@ export function applyMusic(music: MusicValues, react: Reaction | undefined, stil
     u.uKickAges.value[k] = kick && motion ? kick.age : 99;
     u.uKickStrengths.value[k] = kick ? kick.strength * motion : 0;
     u.uKickIds.value[k] = kick ? kick.id : 0;
+    u.uKickKinds.value[k] = kick?.kick ? 1 : 0;
   }
 }

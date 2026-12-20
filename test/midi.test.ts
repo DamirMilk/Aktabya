@@ -1,0 +1,55 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { drumsOf, offsetOf, parseMidi } from '../scripts/midi.mjs';
+
+const vlq = (n: number) => {
+  const out = [n & 0x7f];
+  while ((n >>= 7)) out.unshift((n & 0x7f) | 0x80);
+  return out;
+};
+const chunk = (id: string, body: number[]) => [...id].map((c) => c.charCodeAt(0)).concat([body.length >>> 24, (body.length >> 16) & 255, (body.length >> 8) & 255, body.length & 255], body);
+const event = (delta: number, ...bytes: number[]) => [...vlq(delta), ...bytes];
+
+// 480 ticks a quarter note; 120 bpm for two beats (1 s), then 240 bpm.
+const tempoTrack = [
+  ...event(0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20), // 500000 us a beat
+  ...event(960, 0xff, 0x51, 3, 0x03, 0xd0, 0x90), // 250000 us a beat
+  ...event(0, 0xff, 0x2f, 0),
+];
+const drumTrack = [
+  ...event(0, 0xff, 0x03, 5, ...[...'Drums'].map((c) => c.charCodeAt(0))), // a track name
+  ...event(0, 0x99, 36, 127), // kick at 0 s, channel 10
+  ...event(480, 42, 64), // closed hat at 0.5 s, running status
+  ...event(10, 42, 0), // its note off (a note on at velocity 0)
+  ...event(950, 36, 100), // kick at 1.25 s (1 s, then 480 ticks at 240 bpm)
+  ...event(1, 36, 120), // a layered kick one tick later: one hit
+  ...event(0, 38, 90), // a snare: not used yet
+  ...event(0, 0xff, 0x2f, 0),
+];
+const file = Uint8Array.from([...chunk('MThd', [0, 1, 0, 2, 0x01, 0xe0]), ...chunk('MTrk', tempoTrack), ...chunk('MTrk', drumTrack)]);
+
+test('a drums file is read to the millisecond, tempo changes and running status included', () => {
+  const notes = parseMidi(file);
+  assert.deepEqual(notes.map((n) => n.note), [36, 42, 36, 36, 38]);
+  assert.ok(Math.abs(notes[1].t - 0.5) < 1e-9);
+  assert.ok(Math.abs(notes[2].t - 1.25) < 1e-9);
+  assert.equal(notes[0].channel, 9);
+});
+
+test('its kicks and cymbals, strength from velocity, layered notes as one hit', () => {
+  const { kicks, cymbals, counts } = drumsOf(parseMidi(file));
+  assert.deepEqual(kicks, [[0, 1], [1.25, 0.94]]);
+  assert.deepEqual(cymbals, [[0.5, 0.5]]);
+  assert.equal(counts[38], 1);
+});
+
+test('not a MIDI file is an error', () => {
+  assert.throws(() => parseMidi(Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8])), /not a MIDI file/);
+});
+
+test('the offset between the drums file and the kicks heard in the mp3', () => {
+  const midi: [number, number][] = Array.from({ length: 40 }, (_, i) => [i * 0.5, 1]);
+  const heard = midi.map(([t]) => [t + 0.04, 1] as [number, number]);
+  assert.deepEqual(offsetOf(midi, heard), { shift: -0.04, matched: 1 });
+  assert.equal(offsetOf(midi, []), null);
+});

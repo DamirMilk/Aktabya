@@ -65,7 +65,7 @@ function createPine(seed: number, detail: 0 | 1): THREE.BufferGeometry {
 const PINE_SWAY = 0.08;
 
 /**
- * The spruces' material, struck by the song's kick drum and cymbals: at once (within 15 ms) the trees
+ * The spruces' material, struck by the song's kick drum: at once (within 15 ms) the trees
  * are thrown apart, away from the listener, those on the left of the view to the left, those on the
  * right to the right, those straight ahead away, the higher up the further, each tree by a little more
  * or less than its neighbours; then they spring back. Still without a song.

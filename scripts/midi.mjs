@@ -1,0 +1,150 @@
+// Reads a song's drum part from a Standard MIDI File (`songs/<NN-slug>.drums.mid`, exported from the
+// DAW): every note's moment in seconds, tempo changes included, and which drum it is by its General
+// MIDI note number. The drums file is the only source of the world's rhythm: `npm run music` puts its
+// kicks and cymbals in the song's envelope. Pure, no `node:` imports.
+
+/** General MIDI drum notes: kick drums... */
+export const KICK_NOTES = [35, 36];
+/** ...and cymbals: hi-hats (closed, pedal, open), crash, ride, ride bell, china, splash. */
+export const CYMBAL_NOTES = [42, 44, 46, 49, 51, 52, 53, 55, 57, 59];
+/** Two hits of the same kind closer than this (seconds) are one (layered notes in the DAW). */
+export const SAME_HIT = 0.005;
+
+/** Every note-on in the file: seconds from its start, note number, velocity 1-127, channel 0-15. */
+export function parseMidi(bytes) {
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let p = 0;
+  const text = (n) => String.fromCharCode(...data.subarray(p, p + n));
+  const u32 = () => ((data[p++] << 24) | (data[p++] << 16) | (data[p++] << 8) | data[p++]) >>> 0;
+  const u16 = () => (data[p++] << 8) | data[p++];
+  const vlq = () => {
+    let v = 0;
+    let b;
+    do {
+      b = data[p++];
+      v = v * 128 + (b & 0x7f);
+    } while (b & 0x80 && p < data.length);
+    return v;
+  };
+
+  if (text(4) !== 'MThd') throw new Error('not a MIDI file (no MThd header)');
+  p += 4;
+  const headerLength = u32();
+  u16(); // format: 0 and 1 are read the same way
+  const tracks = u16();
+  const division = u16();
+  p = 8 + headerLength;
+
+  const tempos = [];
+  const notes = [];
+  for (let t = 0; t < tracks && p + 8 <= data.length; ) {
+    const id = text(4);
+    p += 4;
+    const length = u32();
+    const end = Math.min(data.length, p + length);
+    if (id !== 'MTrk') {
+      p = end; // an unknown chunk, skipped
+      continue;
+    }
+    t++;
+    let tick = 0;
+    let status = 0;
+    while (p < end) {
+      tick += vlq();
+      const b = data[p];
+      if (b === 0xff) {
+        // Meta event. Tempo (0x51): microseconds per quarter note.
+        const type = data[p + 1];
+        p += 2;
+        const n = vlq();
+        if (type === 0x51) tempos.push({ tick, us: (data[p] << 16) | (data[p + 1] << 8) | data[p + 2] });
+        p += n;
+        continue;
+      }
+      if (b === 0xf0 || b === 0xf7) {
+        p++;
+        p += vlq();
+        continue;
+      }
+      if (b & 0x80) {
+        status = b;
+        p++;
+      } else if (!status) throw new Error('MIDI data before any status byte');
+      const kind = status & 0xf0;
+      const a = data[p++];
+      const v = kind === 0xc0 || kind === 0xd0 ? 0 : data[p++];
+      if (kind === 0x90 && v > 0) notes.push({ tick, note: a, velocity: v, channel: status & 15 });
+    }
+    p = end;
+  }
+
+  const seconds = timeOf(division, tempos);
+  return notes.map((n) => ({ t: seconds(n.tick), note: n.note, velocity: n.velocity, channel: n.channel })).sort((a, b) => a.t - b.t);
+}
+
+/** Ticks to seconds: by the tempo map (default 120 bpm), or SMPTE frames when the file counts in them. */
+function timeOf(division, tempos) {
+  if (division & 0x8000) {
+    const fps = 256 - (division >> 8);
+    const perFrame = division & 0xff;
+    return (tick) => tick / (fps * perFrame);
+  }
+  const ppq = division;
+  const map = [{ tick: 0, us: 500000 }, ...tempos.sort((a, b) => a.tick - b.tick)];
+  // Seconds at the start of each tempo segment.
+  const starts = [0];
+  for (let i = 1; i < map.length; i++) starts.push(starts[i - 1] + ((map[i].tick - map[i - 1].tick) * map[i - 1].us) / ppq / 1e6);
+  return (tick) => {
+    let i = map.length - 1;
+    while (i > 0 && map[i].tick > tick) i--;
+    return starts[i] + ((tick - map[i].tick) * map[i].us) / ppq / 1e6;
+  };
+}
+
+/**
+ * The kicks and cymbals of a drum part, each [seconds, strength 0-1 from velocity], in time order,
+ * plus how many notes of each number there were (for the printout: other drums are not used yet).
+ */
+export function drumsOf(notes) {
+  const pick = (numbers) => {
+    const hits = [];
+    for (const n of notes) {
+      if (!numbers.includes(n.note)) continue;
+      const strength = n.velocity / 127;
+      const last = hits[hits.length - 1];
+      if (last && n.t - last[0] < SAME_HIT) last[1] = Math.max(last[1], strength);
+      else hits.push([n.t, strength]);
+    }
+    return hits.map(([t, s]) => [Math.round(t * 1000) / 1000, Math.round(s * 100) / 100]);
+  };
+  const counts = {};
+  for (const n of notes) counts[n.note] = (counts[n.note] ?? 0) + 1;
+  return { kicks: pick(KICK_NOTES), cymbals: pick(CYMBAL_NOTES), counts };
+}
+
+/**
+ * How far the drums file is off the mp3, in seconds (positive: the MIDI comes later than the sound):
+ * the shift, within `range`, that lines the most MIDI kicks up with kicks heard in the mp3 (within 15 ms).
+ */
+export function offsetOf(midiKicks, heardKicks, range = 0.25) {
+  if (!midiKicks.length || !heardKicks.length) return null;
+  const heard = heardKicks.map(([t]) => t);
+  // The most kicks matched; among equals, the one where they sit closest.
+  let best = { shift: 0, matched: -1, off: Infinity };
+  for (let step = -Math.round(range * 1000); step <= Math.round(range * 1000); step++) {
+    const shift = step / 1000;
+    let matched = 0;
+    let off = 0;
+    let j = 0;
+    for (const [t] of midiKicks) {
+      const want = t - shift;
+      while (j < heard.length && heard[j] < want - 0.015) j++;
+      if (j < heard.length && Math.abs(heard[j] - want) <= 0.015) {
+        matched++;
+        off += Math.abs(heard[j] - want);
+      }
+    }
+    if (matched > best.matched || (matched === best.matched && off < best.off - 1e-9)) best = { shift, matched, off };
+  }
+  return { shift: Math.round(best.shift * 1000) / 1000, matched: best.matched / midiKicks.length };
+}

@@ -13,7 +13,7 @@ import { createServer } from 'node:http';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { openChrome } from './chrome.mjs';
-import { drumsOf, parseMidi, placeDrums, tempoOf } from './midi.mjs';
+import { drumsOf, markersOf, parseMidi, placeDrums, tempoOf } from './midi.mjs';
 import { lengthOf } from './mp3-length.mjs';
 import * as analysis from './music-analysis.mjs';
 import {
@@ -121,7 +121,10 @@ try {
     if (s.drumsHash) {
       try {
         const bytes = readFileSync(s.drums);
-        drums = placeDrums(drumsOf(parseMidi(bytes)), tempoOf(bytes), s.song.drums);
+        const notes = parseMidi(bytes);
+        // The file's markers, when it has any, are the strikes; otherwise its drum notes.
+        const found = notes.markers.length ? { kicks: markersOf(notes.markers), cymbals: [], counts: {}, markers: notes.markers.length } : drumsOf(notes);
+        drums = placeDrums(found, tempoOf(bytes), s.song.drums);
       } catch (error) {
         fail(s, `its drums file cannot be read (${error.message})`);
         continue;
@@ -166,7 +169,8 @@ function print(s, envelope, report, ms, drums) {
     const names = { 35: 'kick', 36: 'kick', 38: 'snare', 40: 'snare', 42: 'closed hat', 44: 'pedal hat', 46: 'open hat', 49: 'crash', 51: 'ride', 57: 'crash', 59: 'ride' };
     const notes = Object.entries(drums.counts).map(([n, c]) => `${n}${names[n] ? ` ${names[n]}` : ''} x${c}`).join(', ');
     const span = envelope.kicks.length ? `, ${time(envelope.kicks[0][0])} to ${time(envelope.kicks.at(-1)[0])} in the song` : '';
-    console.log(`  drums   ${envelope.kicks.length} strikes${span}, ${envelope.cymbals.length} cymbal strokes  [notes: ${notes}]`);
+    if (drums.markers) console.log(`  drums   ${envelope.kicks.length} strikes from its markers${span}`);
+    else console.log(`  drums   ${envelope.kicks.length} strikes${span}, ${envelope.cymbals.length} cymbal strokes  [notes: ${notes}]`);
   }
   console.log(
     `  quakes  ${quakes}  [sub-bass peak ${report.subPeak} dBFS, loudest rise ${report.subRise ?? 'none'} dBFS; floor ${analysis.QUAKE_FLOOR}]`,

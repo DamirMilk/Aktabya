@@ -1,7 +1,7 @@
-// Reads a song's drum part from a Standard MIDI File (`songs/<NN-slug>.drums.mid`, exported from the
-// DAW): every note's moment in seconds, tempo changes included, and which drum it is by its General
-// MIDI note number. The drums file is the only source of the world's rhythm: `npm run music` puts its
-// kicks and cymbals in the song's envelope. Pure, no `node:` imports.
+// Reads a song's strikes from a Standard MIDI File (`songs/<NN-slug>.drums.mid`, exported from the DAW
+// the song was bounced from): its markers, or failing those its drum notes (General MIDI kicks and
+// cymbals), each moment in seconds, tempo changes included. This file is the only source of the world's
+// rhythm: `npm run music` puts its strikes in the song's envelope. Pure, no `node:` imports.
 
 /** General MIDI drum notes: kick drums... */
 export const KICK_NOTES = [35, 36];
@@ -63,6 +63,7 @@ export function parseMidi(bytes) {
 
   const tempos = [];
   const notes = [];
+  const markerTicks = [];
   for (let t = 0; t < tracks && p + 8 <= data.length; ) {
     const id = text(4);
     p += 4;
@@ -80,11 +81,13 @@ export function parseMidi(bytes) {
       tick += vlq();
       const b = data[p];
       if (b === 0xff) {
-        // Meta event. Tempo (0x51): microseconds per quarter note.
+        // Meta event. Tempo (0x51): microseconds per quarter note. Marker (0x06) and cue point (0x07):
+        // a moment in the song with a name.
         const type = data[p + 1];
         p += 2;
         const n = vlq();
         if (type === 0x51) tempos.push({ tick, us: (data[p] << 16) | (data[p + 1] << 8) | data[p + 2] });
+        if (type === 0x06 || type === 0x07) markerTicks.push({ tick, name: new TextDecoder().decode(data.subarray(p, p + n)) });
         p += n;
         continue;
       }
@@ -116,12 +119,32 @@ export function parseMidi(bytes) {
   }
 
   const seconds = timeOf(division, tempos);
-  return notes
+  const out = notes
     .map((n) => {
       const t = seconds(n.tick);
       return { t, length: n.end === null ? 0 : seconds(n.end) - t, note: n.note, velocity: n.velocity, channel: n.channel };
     })
     .sort((a, b) => a.t - b.t);
+  out.markers = markerTicks.map((m) => ({ t: seconds(m.tick), name: m.name })).sort((a, b) => a.t - b.t);
+  return out;
+}
+
+/** A marker with no number in its name: strength 100 of 127, the fog back over 2.5 s. */
+export const MARKER_VELOCITY = 100;
+export const MARKER_SETTLE = 2.5;
+
+/**
+ * The strikes a file's markers set, each [seconds, strength 0-1, how long the fog takes to come back in
+ * seconds]. A marker's name gives them: '110' is strength 110 of 127, '110 4' also the fog back over 4 s;
+ * no number, the defaults. The settling time is stored as a note length (so the fog returns over ten
+ * times it, see FOG_LENGTH in engine/music.ts): divided by ten here.
+ */
+export function markersOf(markers) {
+  return markers.map(({ t, name }) => {
+    const [velocity, settle] = (name.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => Number(n.replace(',', '.')));
+    const v = Math.min(127, Math.max(1, velocity ?? MARKER_VELOCITY));
+    return [Math.round(t * 1000) / 1000, Math.round((v / 127) * 100) / 100, Math.round(((settle ?? MARKER_SETTLE) / 10) * 1000) / 1000];
+  });
 }
 
 /** Ticks to seconds: by the tempo map (default 120 bpm), or SMPTE frames when the file counts in them. */

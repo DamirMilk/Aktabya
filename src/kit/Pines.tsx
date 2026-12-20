@@ -63,14 +63,12 @@ function createPine(seed: number, detail: 0 | 1): THREE.BufferGeometry {
 
 /** How far the top of a tree swings at a kick of strength 1, as a share of its height. */
 const PINE_SWAY = 0.08;
-/** Metres a second the push of a kick rolls out through the forest from the listener. */
-const PINE_WAVE = 400;
 
 /**
- * The spruces' material, struck by the song's kicks: the trees part away from the listener, those on
- * the left of the view to the left, those on the right to the right, those straight ahead away, the
- * higher up the further. Each kick rolls out as a wave, near trees first, each tree a little earlier or
- * later and by a little more or less than its neighbours. Still without a song.
+ * The spruces' material, struck by the song's kick drum and cymbals: at once (within 15 ms) the trees
+ * are thrown apart, away from the listener, those on the left of the view to the left, those on the
+ * right to the right, those straight ahead away, the higher up the further, each tree by a little more
+ * or less than its neighbours; then they spring back. Still without a song.
  */
 function usePineMaterial(color: string): THREE.MeshStandardMaterial {
   const material = useMemo(() => {
@@ -98,7 +96,7 @@ function usePineMaterial(color: string): THREE.MeshStandardMaterial {
           vec3 lean = normalize(side / dist + ahead * .35);
           float a = fract(sin(dot(root.xz, vec2(12.9898, 78.233))) * 43758.5453);
           float b = fract(sin(dot(root.xz, vec2(39.3468, 11.135))) * 24634.6345);
-          float push = kickSway(dist / ${PINE_WAVE.toFixed(1)} + a * .08) * (.7 + .6 * b);
+          float push = kickSway(a * .015) * (.6 + .8 * b);
           // That direction in the tree's own frame (its rotation undone, its scale kept), so it bends
           // the right way, as far as it is tall.
           vec3 away = transpose(place) * lean / length(place[0]);

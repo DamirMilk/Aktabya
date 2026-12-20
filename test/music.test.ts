@@ -5,8 +5,8 @@ import * as m from '../scripts/music-analysis.mjs';
 import { analysisHash, fileHash, isCurrent, readEnvelope, songsWithAudio, sourceHash } from '../scripts/music-files.mjs';
 import { mp3Seconds } from '../scripts/mp3-length.mjs';
 import {
-  accentsOf, ACCENT_GAP, decode, faded, FOG_FILL, FOG_OPEN, fogAt, GATE_SECONDS, HIT_ATTACK, HIT_DECAY, hitAt, QUAKE_SECONDS, quakeAt,
-  KICK_SLOTS, ringingAt, SWAY_SECONDS, sample, SILENT, stepGate, stilled, swayAt, swing, valuesAt,
+  ATTACK, CYMBAL_WEIGHT, decode, faded, FOG_BAR, FOG_CLOSE, fogAt, GATE_SECONDS, HIT_ATTACK, HIT_DECAY, hitAt, KICK_SLOTS, QUAKE_SECONDS,
+  quakeAt, ringingAt, sample, SILENT, stepGate, stilled, SWAY_SECONDS, swayAt, swing, valuesAt,
   type Envelope,
 } from '../src/engine/music.ts';
 
@@ -161,14 +161,23 @@ test('every kick is found where it is heard, louder ones stronger', () => {
   for (const [, strength] of kicks) assert.ok(strength > 0 && strength <= 1);
 });
 
-test('no kicks under the floor, and a held bass note is one kick, not many', () => {
+test('no kicks under the floor, and a held bass note is no kick', () => {
   const quiet = silence(6);
   for (let t = 1; t < 5; t += 0.5) addKick(quiet, t, m.KICK_FLOOR - 8);
   assert.deepEqual(run(quiet).kicks, []);
   const held = addSine(silence(8), 55, m.KICK_FLOOR + 14, 2, 8);
-  const { kicks } = run(held);
-  assert.equal(kicks.length, 1, `kicks at ${kicks.map(([t]) => t)}`);
-  assert.ok(Math.abs(kicks[0][0] - 2) <= 0.03);
+  assert.deepEqual(run(held).kicks, [], 'a bass note that goes on is not a kick');
+});
+
+test('every cymbal stroke is found where it is heard, and a kick is none', () => {
+  const x = silence(6);
+  const times = [1, 1.25, 1.5, 2, 3];
+  for (const t of times) addNoise(x, m.CYMBAL_FLOOR + 15, t, t + 0.004);
+  // The noise's top above 5 kHz is about half of it; a short burst rings on in the filter.
+  const { cymbals } = run(x);
+  assert.equal(cymbals.length, times.length, `cymbals at ${cymbals.map(([t]) => t)}`);
+  cymbals.forEach(([t], i) => assert.ok(Math.abs(t - times[i]) <= 0.015, `cymbal at ${t}, not ${times[i]}`));
+  assert.deepEqual(run(addKick(silence(4), 1, m.KICK_FLOOR + 16)).cymbals, []);
 });
 
 test("the analysis module's hash is the same with CRLF and LF line endings", () => {
@@ -198,19 +207,16 @@ for (const s of (await songsWithAudio()).filter((s) => s.present)) {
 }
 
 // At run time (src/engine/music.ts).
-const envelope = (values: number[], hits: number[] = [], quakes: [number, number][] = [], kicks: [number, number][] = []): Envelope => {
+const envelope = (values: number[], hits: number[] = [], quakes: [number, number][] = [], kicks: [number, number][] = [], cymbals: [number, number][] = []): Envelope => {
   const curve = Uint8Array.from(values);
-  const kickTimes = Float64Array.from(kicks, (k) => k[0]);
-  const kickStrengths = Float32Array.from(kicks, (k) => k[1]);
-  return {
-    seconds: values.length / 20, rate: 20, energy: curve, swell: curve, low: curve, air: curve, hits, quakes,
-    kickTimes, kickStrengths, accents: accentsOf(kickTimes, kickStrengths),
-  };
+  const file = { version: 1, seconds: values.length / 20, rate: 20, energy: '', swell: '', low: '', air: '', hits, quakes, kicks, cymbals };
+  return { ...decode(file), energy: curve, swell: curve, low: curve, air: curve };
 };
 
 test('decode reads the stored bytes back', () => {
-  const e = decode({ version: 1, seconds: 0.15, rate: 20, energy: btoa('\x00\x80\xff'), swell: '', low: '', air: '', hits: [1], quakes: [], kicks: [[0.1, 0.5]] });
-  assert.deepEqual(Array.from(e.kickTimes), [0.1]);
+  const e = decode({ version: 1, seconds: 0.15, rate: 20, energy: btoa('\x00\x80\xff'), swell: '', low: '', air: '', hits: [1], quakes: [], kicks: [[0.1, 0.5]], cymbals: [[0.05, 0.3]] });
+  assert.deepEqual(Array.from(e.strokeTimes), [0.05, 0.1], 'kicks and cymbals in time order');
+  assert.deepEqual(Array.from(e.strokeKick), [0, 1]);
   assert.deepEqual(Array.from(e.energy), [0, 128, 255]);
   assert.deepEqual(e.hits, [1]);
 });
@@ -243,62 +249,51 @@ test('quakeAt gives the latest quake for QUAKE_SECONDS after it', () => {
   assert.equal(quakeAt(e, 5 + QUAKE_SECONDS), null);
 });
 
-// A beat: a kick every half second for 30 s, every fourth one loud.
+// A beat: a kick every half second for 30 s, every fourth one loud, a cymbal between the kicks.
 const beat: [number, number][] = Array.from({ length: 60 }, (_, i) => [i * 0.5, i % 4 ? 0.5 : 0.9]);
-const beating = envelope(new Array(600).fill(0), [], [], beat);
+const hats: [number, number][] = Array.from({ length: 60 }, (_, i) => [i * 0.5 + 0.25, 0.8]);
+const beating = envelope(new Array(600).fill(0), [], [], beat, hats);
 
-test('a kick strikes a tree: from rest out to 1, back past rest, settling, never jumping', () => {
+test('a stroke throws a tree at once: out to 1 within ATTACK, back past rest, settling', () => {
   assert.equal(swing(0), 0);
-  let peak = 0;
+  assert.ok(swing(ATTACK) > 0.9, 'nearly all of it within ATTACK');
+  assert.ok(swing(0.02) > 0.8, 'and most of it still there 20 ms after the stroke');
   let back = 0;
-  for (let t = 0; t < 3; t += 0.001) {
-    peak = Math.max(peak, swing(t));
-    back = Math.min(back, swing(t));
-    // Struck, it starts moving at once (out to 1 in about 0.13 s), but never jumps.
-    assert.ok(Math.abs(swing(t + 0.016) - swing(t)) < 0.25, `step at ${t}`);
-  }
-  assert.ok(Math.abs(peak - 1) < 1e-3);
-  assert.ok(back < -0.1 && back > -1);
-  assert.equal(swing(5), 0);
+  for (let t = 0; t < SWAY_SECONDS; t += 0.001) back = Math.min(back, swing(t));
+  assert.ok(back < -0.1 && back > -1, 'it swings back past rest');
+  assert.equal(swing(SWAY_SECONDS), 0);
   assert.equal(swayAt(beating, -1), 0);
-  assert.ok(Math.abs(swayAt(beating, 10.1)) > 0.2, 'the trees move on the beat');
+  assert.ok(swayAt(beating, 10.01) > 0.4, 'a kick throws the trees');
+  const kickOnly = envelope(new Array(600).fill(0), [], [], beat);
+  assert.ok(swayAt(beating, 10.26) - swayAt(kickOnly, 10.26) > 0.2, 'a cymbal shakes them too');
 });
 
-test('the accents are the loudest kicks, far enough apart for the fog to fill in', () => {
-  const at = beating.accents.map((i) => beat[i][0]);
-  assert.ok(at.length >= 5);
-  for (const i of beating.accents) assert.equal(beat[i][1], 0.9);
-  for (let k = 1; k < at.length; k++) assert.ok(at[k] - at[k - 1] >= ACCENT_GAP);
-  assert.equal(at[0], 0, 'at equal strength the earliest first');
+test('every kick punches the fog open at once, as far as it is strong, closing over FOG_CLOSE', () => {
+  assert.equal(fogAt(beating, 9.999).open > 0.5, false);
+  assert.ok(Math.abs(fogAt(beating, 10 + ATTACK).open - 0.9 * Math.exp(-ATTACK / FOG_CLOSE)) < 1e-6, 'open within ATTACK');
+  assert.ok(Math.abs(fogAt(beating, 10.5 + ATTACK).open - 0.5 * Math.exp(-ATTACK / FOG_CLOSE)) < 1e-3, 'every kick, not only the loud ones');
+  assert.ok(fogAt(beating, 10.4).open < 0.9 * Math.exp(-0.4 / FOG_CLOSE) + 1e-6, 'closing again');
+  assert.ok(fogAt(beating, 10.25 + ATTACK).open < 0.9 * Math.exp(-0.25 / FOG_CLOSE) + 1e-3, 'a cymbal does not open it');
+  assert.equal(fogAt(beating, 10.1).seed, fogAt(beating, 10.4).seed);
+  assert.notEqual(fogAt(beating, 0.1).seed, fogAt(beating, FOG_BAR * 0.5 + 0.1).seed, 'the holes move on every FOG_BAR kicks');
 });
 
-test('the fog opens on an accent within FOG_OPEN, fills in over FOG_FILL, in one place per accent', () => {
-  const first = beat[beating.accents[1]][0];
-  assert.equal(fogAt(beating, first).open, 0);
-  assert.ok(Math.abs(fogAt(beating, first + FOG_OPEN).open - 0.9) < 1e-6, 'open as far as the accent is strong');
-  assert.ok(fogAt(beating, first + FOG_OPEN + FOG_FILL / 2).open < 0.9);
-  assert.equal(fogAt(beating, first + FOG_OPEN + FOG_FILL).open, 0);
-  assert.equal(fogAt(beating, first + 0.1).seed, fogAt(beating, first + 2).seed);
-  assert.notEqual(fogAt(beating, first + 0.1).seed, fogAt(beating, first - 0.5).seed);
-  for (let t = 0; t < 30; t += 0.016) assert.ok(Math.abs(fogAt(beating, t + 0.016).open - fogAt(beating, t).open) < 0.1, `jump at ${t}`);
-});
-
-test('the shaders get the last few kicks, newest first', () => {
-  const kicks = ringingAt(beating, 10.2);
-  assert.ok(kicks.length > 0 && kicks.length <= KICK_SLOTS);
-  assert.equal(kicks[0].id, 20);
-  for (let k = 1; k < kicks.length; k++) assert.ok(kicks[k].age > kicks[k - 1].age);
-  for (const k of kicks) assert.ok(k.age >= 0 && k.age < SWAY_SECONDS);
+test('the shaders get the last few strokes, newest first, cymbals lighter', () => {
+  const strokes = ringingAt(beating, 10.3);
+  assert.ok(strokes.length > 0 && strokes.length <= KICK_SLOTS);
+  for (let k = 1; k < strokes.length; k++) assert.ok(strokes[k].age > strokes[k - 1].age);
+  for (const k of strokes) assert.ok(k.age >= 0 && k.age < SWAY_SECONDS);
+  assert.ok(Math.abs(strokes[0].strength - 0.8 * CYMBAL_WEIGHT) < 1e-6, 'the newest is the cymbal at 10.25');
   assert.deepEqual(ringingAt(beating, -1), []);
 });
 
 test('the gate comes in and settles over GATE_SECONDS, and scales every value', () => {
   let g = 0;
-  for (let t = 0; t < GATE_SECONDS - 0.1; t += 0.1) g = stepGate(g, true, 0.1);
-  assert.ok(g > 0.9 && g < 1);
-  g = stepGate(g, true, 0.2);
+  for (let i = 0; i < 9; i++) g = stepGate(g, true, GATE_SECONDS / 10);
+  assert.ok(g > 0.89 && g < 1);
+  g = stepGate(g, true, GATE_SECONDS / 5);
   assert.equal(g, 1);
-  const v = valuesAt(envelope(new Array(40).fill(255), [0.5], [[0.5, 1]], [[0.5, 1], [0.9, 0.8]]), 2, 1);
+  const v = valuesAt(envelope(new Array(40).fill(255), [0.5], [[0.5, 1]], [[0.5, 1], [0.95, 0.8]]), 2, 1);
   assert.ok(v.sway !== 0 && v.kicks.length === 2);
   assert.deepEqual(faded(v, 1), v);
   assert.deepEqual(faded(v, 0), SILENT);

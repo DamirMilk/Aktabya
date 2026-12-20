@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Mood } from './mood';
-import { KICK_SLOTS, SWAY_DAMPING, SWAY_HZ, SWAY_PEAK, SWAY_SECONDS, type MusicValues } from './music.ts';
+import { ATTACK, KICK_SLOTS, SWAY_DAMPING, SWAY_HZ, SWAY_SECONDS, type MusicValues } from './music.ts';
 import type { Reaction } from './types';
 
 /**
@@ -48,10 +48,9 @@ export const atmosphereUniforms = {
 };
 
 /**
- * The fog's holes (`haze`, on the accents): the noise's size in the world (1 / metres), the share of
- * the fog they clear when fully open (an accent of strength 1 at fog 1; less open, as much less), how
- * soft their edges are, and how much fog they take away. Not yet measured against the flash rule
- * (FOG_MEASURED in test/react.test.ts), so no world may switch them on.
+ * The fog's holes (`haze`, punched by every kick): the noise's size in the world (1 / metres), the
+ * share of the fog they clear when fully open (a kick of strength 1 at fog 1; less open, as much less),
+ * how soft their edges are, and how much fog they take away.
  */
 export const HOLES = { scale: 1 / 40, cover: 0.35, soft: 0.1, depth: 0.85 };
 
@@ -79,8 +78,8 @@ uniform float uHit, uKickAges[${KICK_SLOTS}], uKickStrengths[${KICK_SLOTS}], uKi
 `;
 
 /**
- * For vertex shaders, after musicGLSL: how far the kicks push a thing `delay` seconds after the camera
- * hears them (a wave rolling out from the listener). The same swing as `swing` in music.ts.
+ * For vertex shaders, after musicGLSL: how far the strokes throw a thing `delay` seconds after the
+ * camera hears them (they roll out from the listener). The same curve as `swing` in music.ts.
  */
 export const kickSwayGLSL = /* glsl */ `
 float kickSway(float delay){
@@ -88,10 +87,10 @@ float kickSway(float delay){
   for (int k = 0; k < ${KICK_SLOTS}; k++) {
     float age = uKickAges[k] - delay;
     if (age <= 0. || age >= ${SWAY_SECONDS.toFixed(2)}) continue;
-    push += uKickStrengths[k] * exp(-${(SWAY_DAMPING * 2 * Math.PI * SWAY_HZ).toFixed(4)} * age)
-      * sin(${(2 * Math.PI * SWAY_HZ * Math.sqrt(1 - SWAY_DAMPING * SWAY_DAMPING)).toFixed(4)} * age);
+    push += uKickStrengths[k] * min(1., age / ${ATTACK.toFixed(3)}) * exp(-${(SWAY_DAMPING * 2 * Math.PI * SWAY_HZ).toFixed(4)} * age)
+      * cos(${(2 * Math.PI * SWAY_HZ * Math.sqrt(1 - SWAY_DAMPING * SWAY_DAMPING)).toFixed(4)} * age);
   }
-  return push / ${SWAY_PEAK.toFixed(5)};
+  return push;
 }
 `;
 
@@ -138,8 +137,8 @@ vec3 haze(vec3 color, vec3 ray){
     float bank = vnoise(p) * .65 + vnoise(p * 2.7) * .35;
     amount *= mix(1., .25 + 3. * bank * bank, uFogDrift);
   }
-  // Holes that open on the song's accents and fill in again: the noise's peaks, growing as they open
-  // (uKick.y is the threshold that clears as much fog as they are open, see holeEdge).
+  // Holes punched by every kick, closing again: the noise's peaks, as large as they are open (uKick.y
+  // is the threshold that clears as much fog as they are open, see holeEdge).
   if (uKick.y > 0.) {
     vec3 q = (cameraPosition + ray) * ${HOLES.scale.toFixed(5)} + uKick.z * vec3(7.31, 3.17, 5.13) + vec3(uTime * .02, 0., uTime * .012);
     float n = vnoise(q) * .65 + vnoise(q * 2.3 + 11.) * .35;

@@ -30,8 +30,8 @@ export default defineRelease({
   pace: 0.85,
 
   sound: { ambience: 'wind' },
-  // While a song plays: every kick swings the pines and rings the river. Holes in the fog on the accents
-  // (fog: 1) are built but off: as large as they need to be to show, they break the flash rule (see #20).
-  react: { motion: 1 },
+  // While a song plays, at every stroke of the kick drum: holes punched in the fog, the pines thrown
+  // outwards, rings on the river; cymbals shake the pines and ring the river lightly.
+  react: { fog: 1, motion: 1 },
   scene: () => import('./Scene'),
 });

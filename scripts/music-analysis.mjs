@@ -63,8 +63,9 @@ export const QUAKE_FULL = 12;
 export const QUAKE_GAP = 60;
 export const QUAKE_MAX = 3;
 
-// Kicks: every sudden rise of the low end (a kick drum, a bass note that hits), with its strength, for
-// what moves on the beat (trees, water, the fog on the strongest ones). Found on a fine grid of its own.
+// Kicks: every stroke of the kick drum, with its strength, for what hits with the rhythm (the fog, the
+// trees, the water). A sudden rise of the low end that dies away again quickly: a bass note that goes
+// on is not a kick. Found on a fine grid of its own.
 export const KICK_BAND = [40, 160];
 /** The grid, seconds: 5 ms, so a kick lands where it is heard. */
 export const KICK_STEP = 0.005;
@@ -82,6 +83,26 @@ export const KICK_FLOOR = -30;
 export const KICK_FULL = 22;
 /** Seconds between two kicks, at least (sixteenths at 125 bpm are 0.12 s). */
 export const KICK_GAP = 0.1;
+/** A kick has fallen this many dB below its peak... */
+export const KICK_DECAY = 6;
+/** ...this many seconds after it. */
+export const KICK_DECAY_SECONDS = 0.15;
+
+// Cymbals: every stroke of a cymbal or hi-hat, from the top of the sound (above 5 kHz), with its strength.
+export const CYMBAL_FROM = 5000;
+export const CYMBAL_STEP = 0.005;
+/** The RMS window, seconds. */
+export const CYMBAL_WINDOW = 0.01;
+/** The top must climb this many dB within CYMBAL_RISE_SECONDS. */
+export const CYMBAL_RISE = 6;
+export const CYMBAL_RISE_SECONDS = 0.02;
+export const CYMBAL_PEAK_SECONDS = 0.02;
+/** A peak below this (dBFS of the band's RMS) is no stroke. */
+export const CYMBAL_FLOOR = -45;
+/** dB over the floor that make strength 1. */
+export const CYMBAL_FULL = 20;
+/** Seconds between two strokes, at least. */
+export const CYMBAL_GAP = 0.06;
 
 const HOP = SAMPLE_RATE / RATE; // 1102.5 samples: frame i is centred on i / RATE seconds
 
@@ -109,6 +130,7 @@ export function analyse(channels, sampleRate) {
   const hits = findHits(flux, seconds);
   const sub = subBass(x, frames);
   const kicks = findKicks(x);
+  const cymbals = findCymbals(x);
 
   return {
     seconds: Math.round(seconds * 1000) / 1000,
@@ -120,6 +142,7 @@ export function analyse(channels, sampleRate) {
     hits: hits.map((h) => h.t),
     quakes: sub.quakes,
     kicks: kicks.map((k) => [k.t, k.strength]),
+    cymbals: cymbals.map((k) => [k.t, k.strength]),
     // For the printout only; scripts/music.mjs does not store it.
     report: {
       energy: percentiles(curves.energy.db),
@@ -132,6 +155,7 @@ export function analyse(channels, sampleRate) {
       subRise: sub.rise === undefined ? null : round(sub.rise, 1),
       kickPeaks: percentiles(kicks.map((k) => k.peak)),
       kickStrengths: percentiles(kicks.map((k) => k.strength)),
+      cymbalPeaks: percentiles(cymbals.map((k) => k.peak)),
     },
   };
 }
@@ -355,27 +379,54 @@ function subBass(x, frames) {
  */
 function findKicks(x) {
   const band = bandPass(x, KICK_BAND);
-  const step = KICK_STEP * SAMPLE_RATE;
-  const steps = x.length ? Math.floor((x.length - 1) / step) + 1 : 0;
+  const decay = Math.round(KICK_DECAY_SECONDS / KICK_STEP);
+  // A kick dies away; a bass note that goes on is not one.
+  return strokes(band, KICK_STEP, KICK_WINDOW, KICK_RISE, KICK_RISE_SECONDS, KICK_PEAK_SECONDS, KICK_FLOOR, KICK_FULL, KICK_GAP, (db, at, peak) =>
+    db[Math.min(db.length - 1, at + decay)] <= peak - KICK_DECAY,
+  );
+}
+
+/** Every stroke of a cymbal or hi-hat: a sudden rise of everything above CYMBAL_FROM. */
+function findCymbals(x) {
+  const top = Float64Array.from(x);
+  const qs = [1 / (2 * Math.cos(Math.PI / 8)), 1 / (2 * Math.cos((3 * Math.PI) / 8))];
+  for (const q of qs) run(biquad('high', CYMBAL_FROM, q), top, false);
+  for (const q of qs) run(biquad('high', CYMBAL_FROM, q), top, true);
+  return strokes(top, CYMBAL_STEP, CYMBAL_WINDOW, CYMBAL_RISE, CYMBAL_RISE_SECONDS, CYMBAL_PEAK_SECONDS, CYMBAL_FLOOR, CYMBAL_FULL, CYMBAL_GAP);
+}
+
+/**
+ * Strokes in one band: its RMS on a grid climbs `rise` dB within `riseSeconds`, the peak just after
+ * reaches `floor`, and `keep` (if given) agrees. Its moment is the first step within 3 dB of that peak;
+ * the next comes `gapSeconds` later at the earliest. Strength: dB over the floor, `full` being 1.
+ */
+function strokes(band, stepSeconds, window, rise, riseSeconds, peakSeconds, floor, full, gapSeconds, keep) {
+  const step = stepSeconds * SAMPLE_RATE;
+  const steps = band.length ? Math.floor((band.length - 1) / step) + 1 : 0;
   const db = new Float64Array(steps);
-  for (let i = 0; i < steps; i++) db[i] = decibels(meanSquare(band, i * step, (KICK_WINDOW * SAMPLE_RATE) / 2));
-  const back = Math.round(KICK_RISE_SECONDS / KICK_STEP);
-  const ahead = Math.round(KICK_PEAK_SECONDS / KICK_STEP);
-  const gap = Math.round(KICK_GAP / KICK_STEP);
-  const kicks = [];
+  for (let i = 0; i < steps; i++) db[i] = decibels(meanSquare(band, i * step, (window * SAMPLE_RATE) / 2));
+  const back = Math.max(1, Math.round(riseSeconds / stepSeconds));
+  const ahead = Math.round(peakSeconds / stepSeconds);
+  const gap = Math.round(gapSeconds / stepSeconds);
+  const found = [];
   for (let i = 1; i < steps; i++) {
     let lowest = Infinity;
     for (let j = Math.max(0, i - back); j < i; j++) lowest = Math.min(lowest, db[j]);
-    if (db[i] - lowest < KICK_RISE) continue;
+    if (db[i] - lowest < rise) continue;
     let peak = -Infinity;
-    for (let j = i; j <= Math.min(steps - 1, i + ahead); j++) peak = Math.max(peak, db[j]);
-    if (peak <= KICK_FLOOR) continue;
+    let top = i;
+    for (let j = i; j <= Math.min(steps - 1, i + ahead); j++) if (db[j] > peak) [peak, top] = [db[j], j];
+    if (peak <= floor) continue;
     let at = i;
     while (db[at] < peak - 3) at++;
-    kicks.push({ t: round(at * KICK_STEP, 3), peak, strength: round(clamp01((peak - KICK_FLOOR) / KICK_FULL), 2) });
+    if (keep && !keep(db, top, peak)) {
+      i = at;
+      continue;
+    }
+    found.push({ t: round(at * stepSeconds, 3), peak, strength: round(clamp01((peak - floor) / full), 2) });
     i = at + gap - 1;
   }
-  return kicks;
+  return found;
 }
 
 function bandPass(x, [lowHz, highHz] = QUAKE_BAND) {

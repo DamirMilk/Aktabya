@@ -6,7 +6,7 @@ import { analysisHash, fileHash, isCurrent, readEnvelope, songsWithAudio, source
 import { mp3Seconds } from '../scripts/mp3-length.mjs';
 import {
   accentsOf, ACCENT_GAP, decode, faded, FOG_FILL, FOG_OPEN, fogAt, GATE_SECONDS, HIT_ATTACK, HIT_DECAY, hitAt, QUAKE_SECONDS, quakeAt,
-  RING_SECONDS, RINGS, ringingAt, sample, SILENT, stepGate, stilled, swayAt, swing, valuesAt,
+  KICK_SLOTS, ringingAt, SWAY_SECONDS, sample, SILENT, stepGate, stilled, swayAt, swing, valuesAt,
   type Envelope,
 } from '../src/engine/music.ts';
 
@@ -283,12 +283,12 @@ test('the fog opens on an accent within FOG_OPEN, fills in over FOG_FILL, in one
   for (let t = 0; t < 30; t += 0.016) assert.ok(Math.abs(fogAt(beating, t + 0.016).open - fogAt(beating, t).open) < 0.1, `jump at ${t}`);
 });
 
-test('the water rings with the last few kicks, newest first', () => {
+test('the shaders get the last few kicks, newest first', () => {
   const kicks = ringingAt(beating, 10.2);
-  assert.ok(kicks.length > 0 && kicks.length <= RINGS);
+  assert.ok(kicks.length > 0 && kicks.length <= KICK_SLOTS);
   assert.equal(kicks[0].id, 20);
   for (let k = 1; k < kicks.length; k++) assert.ok(kicks[k].age > kicks[k - 1].age);
-  for (const k of kicks) assert.ok(k.age >= 0 && k.age < RING_SECONDS);
+  for (const k of kicks) assert.ok(k.age >= 0 && k.age < SWAY_SECONDS);
   assert.deepEqual(ringingAt(beating, -1), []);
 });
 

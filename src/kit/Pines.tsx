@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { atmosphereFor, musicGLSL } from '../engine/atmosphere';
+import { atmosphereFor, kickSwayGLSL, musicGLSL } from '../engine/atmosphere';
+import { SWAY_SECONDS } from '../engine/music';
 import { random } from './noise';
 import { Scatter, type Spot } from './Scatter';
 import { useGeometry } from './useShader';
@@ -62,32 +63,46 @@ function createPine(seed: number, detail: 0 | 1): THREE.BufferGeometry {
 
 /** How far the top of a tree swings at a kick of strength 1, as a share of its height. */
 const PINE_SWAY = 0.08;
+/** Metres a second the push of a kick rolls out through the forest from the listener. */
+const PINE_WAVE = 400;
 
 /**
- * The spruces' material: struck by the song's kicks (uKick.x, see swayAt in engine/music.ts), the
- * higher up, the further, all one way and each tree by a little more or less. Still without a song.
+ * The spruces' material, struck by the song's kicks: the trees part away from the listener, those on
+ * the left of the view to the left, those on the right to the right, those straight ahead away, the
+ * higher up the further. Each kick rolls out as a wave, near trees first, each tree a little earlier or
+ * later and by a little more or less than its neighbours. Still without a song.
  */
 function usePineMaterial(color: string): THREE.MeshStandardMaterial {
   const material = useMemo(() => {
     const m = new THREE.MeshStandardMaterial({ color, roughness: 1, side: THREE.DoubleSide });
     m.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, atmosphereFor(m));
-      shader.vertexShader = `${musicGLSL}\n${shader.vertexShader}`.replace(
+      shader.vertexShader = `${musicGLSL}\n${kickSwayGLSL}\n${shader.vertexShader}`.replace(
         '#include <begin_vertex>',
         /* glsl */ `#include <begin_vertex>
-        if (uKick.x != 0.) {
+        if (uReact.y > 0. && uKickAges[0] < ${SWAY_SECONDS.toFixed(2)}) {
           #ifdef USE_INSTANCING
-            mat3 place = mat3(instanceMatrix);
-            vec2 root = instanceMatrix[3].xz;
+            mat3 place = mat3(modelMatrix) * mat3(instanceMatrix);
+            vec3 root = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.)).xyz;
           #else
             mat3 place = mat3(modelMatrix);
-            vec2 root = modelMatrix[3].xz;
+            vec3 root = modelMatrix[3].xyz;
           #endif
-          // The world's direction in the tree's own frame (its rotation undone, its scale kept), so
-          // every tree leans the same way, as far as it is tall.
-          vec3 away = transpose(place) * vec3(.8, 0., .6) / length(place[0]);
-          float give = .75 + .5 * fract(sin(dot(root, vec2(12.9898, 78.233))) * 43758.5453);
-          transformed += away * uKick.x * ${PINE_SWAY.toFixed(3)} * give * position.y * position.y;
+          // Away from the camera's line of sight, on the ground.
+          vec3 d = root - cameraPosition;
+          d.y = 0.;
+          float dist = max(length(d), 1.);
+          vec3 ahead = -vec3(viewMatrix[0][2], 0., viewMatrix[2][2]);
+          ahead = length(ahead) > 1e-4 ? normalize(ahead) : vec3(0., 0., -1.);
+          vec3 side = d - ahead * dot(d, ahead);
+          vec3 lean = normalize(side / dist + ahead * .35);
+          float a = fract(sin(dot(root.xz, vec2(12.9898, 78.233))) * 43758.5453);
+          float b = fract(sin(dot(root.xz, vec2(39.3468, 11.135))) * 24634.6345);
+          float push = kickSway(dist / ${PINE_WAVE.toFixed(1)} + a * .08) * (.7 + .6 * b);
+          // That direction in the tree's own frame (its rotation undone, its scale kept), so it bends
+          // the right way, as far as it is tall.
+          vec3 away = transpose(place) * lean / length(place[0]);
+          transformed += away * push * ${PINE_SWAY.toFixed(3)} * position.y * position.y;
         }`,
       );
     };

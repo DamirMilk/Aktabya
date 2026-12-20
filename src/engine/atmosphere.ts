@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Mood } from './mood';
-import type { MusicValues } from './music';
+import { KICK_SLOTS, SWAY_DAMPING, SWAY_HZ, SWAY_PEAK, SWAY_SECONDS, type MusicValues } from './music.ts';
 import type { Reaction } from './types';
 
 /**
@@ -34,30 +34,65 @@ export const atmosphereUniforms = {
   uHit: { value: 0 },
   /** The world's strengths (`Release.react`): fog, motion, unused, unused. 0 with reduced motion. */
   uReact: { value: new THREE.Vector4() },
-  /** The kicks, at the world's strengths: sway of the trees, how open the fog's holes are, which accent opened them. */
+  /**
+   * The kicks, at the world's strengths: how far they push the trees (at the camera), the fog holes'
+   * threshold in the noise (0: no holes), which accent opened them.
+   */
   uKick: { value: new THREE.Vector4() },
-  /** The last four kicks still ringing on water, newest first: seconds since each (99 for none)... */
-  uKickAge: { value: new THREE.Vector4(99, 99, 99, 99) },
+  /** The last KICK_SLOTS kicks, newest first: seconds since each (99 for none)... */
+  uKickAges: { value: new Float32Array(KICK_SLOTS).fill(99) },
   /** ...their strength (at the world's motion strength)... */
-  uKickStrength: { value: new THREE.Vector4() },
+  uKickStrengths: { value: new Float32Array(KICK_SLOTS) },
   /** ...and their number in the song, so each rings in other places. */
-  uKickId: { value: new THREE.Vector4() },
+  uKickIds: { value: new Float32Array(KICK_SLOTS) },
 };
 
 /**
- * The fog's holes (`haze`, on the accents): the noise's size in the world (1 / metres), how far the
- * holes reach into it fully open, how soft their edges are, and how much fog they take away. Not yet
- * measured against the flash rule (FOG_MEASURED in test/react.test.ts), so no world may switch them on.
+ * The fog's holes (`haze`, on the accents): the noise's size in the world (1 / metres), the share of
+ * the fog they clear when fully open (an accent of strength 1 at fog 1; less open, as much less), how
+ * soft their edges are, and how much fog they take away. Not yet measured against the flash rule
+ * (FOG_MEASURED in test/react.test.ts), so no world may switch them on.
  */
-export const HOLES = { scale: 1 / 40, reach: 0.45, soft: 0.12, depth: 0.8 };
+export const HOLES = { scale: 1 / 40, cover: 0.35, soft: 0.1, depth: 0.85 };
+
+/**
+ * The hole noise's value above which 0%, 5%, ... 50% of the fog lies, sampled from the shader's own
+ * noise (test/react.test.ts checks it). The holes' threshold comes from here, so the share of the fog
+ * they clear follows how open they are, instead of jumping from nothing to a lot near fully open.
+ */
+export const HOLE_EDGES = [0.966, 0.725, 0.679, 0.646, 0.619, 0.596, 0.575, 0.555, 0.537, 0.518, 0.5];
+
+/** The noise threshold that clears `share` (0 to 0.5) of the fog. */
+export function holeEdge(share: number): number {
+  const x = Math.min(Math.max(share, 0), 0.5) / 0.05;
+  const i = Math.min(Math.floor(x), HOLE_EDGES.length - 2);
+  return HOLE_EDGES[i] + (HOLE_EDGES[i + 1] - HOLE_EDGES[i]) * (x - i);
+}
 
 /**
  * The music uniforms alone, for vertex shaders that move things with the music (fragment shaders get
  * them with atmosphereGLSL; never include both in one shader stage).
  */
 export const musicGLSL = /* glsl */ `
-uniform vec4 uMusic, uReact, uKick, uKickAge, uKickStrength, uKickId;
-uniform float uHit;
+uniform vec4 uMusic, uReact, uKick;
+uniform float uHit, uKickAges[${KICK_SLOTS}], uKickStrengths[${KICK_SLOTS}], uKickIds[${KICK_SLOTS}];
+`;
+
+/**
+ * For vertex shaders, after musicGLSL: how far the kicks push a thing `delay` seconds after the camera
+ * hears them (a wave rolling out from the listener). The same swing as `swing` in music.ts.
+ */
+export const kickSwayGLSL = /* glsl */ `
+float kickSway(float delay){
+  float push = 0.;
+  for (int k = 0; k < ${KICK_SLOTS}; k++) {
+    float age = uKickAges[k] - delay;
+    if (age <= 0. || age >= ${SWAY_SECONDS.toFixed(2)}) continue;
+    push += uKickStrengths[k] * exp(-${(SWAY_DAMPING * 2 * Math.PI * SWAY_HZ).toFixed(4)} * age)
+      * sin(${(2 * Math.PI * SWAY_HZ * Math.sqrt(1 - SWAY_DAMPING * SWAY_DAMPING)).toFixed(4)} * age);
+  }
+  return push / ${SWAY_PEAK.toFixed(5)};
+}
 `;
 
 export const noiseGLSL = /* glsl */ `
@@ -103,12 +138,12 @@ vec3 haze(vec3 color, vec3 ray){
     float bank = vnoise(p) * .65 + vnoise(p * 2.7) * .35;
     amount *= mix(1., .25 + 3. * bank * bank, uFogDrift);
   }
-  // Holes that open on the song's accents and fill in again: the noise's peaks, growing as they open.
+  // Holes that open on the song's accents and fill in again: the noise's peaks, growing as they open
+  // (uKick.y is the threshold that clears as much fog as they are open, see holeEdge).
   if (uKick.y > 0.) {
     vec3 q = (cameraPosition + ray) * ${HOLES.scale.toFixed(5)} + uKick.z * vec3(7.31, 3.17, 5.13) + vec3(uTime * .02, 0., uTime * .012);
     float n = vnoise(q) * .65 + vnoise(q * 2.3 + 11.) * .35;
-    float edge = 1. - uKick.y * ${HOLES.reach.toFixed(3)};
-    amount *= 1. - ${HOLES.depth.toFixed(3)} * smoothstep(edge, edge + ${HOLES.soft.toFixed(3)}, n);
+    amount *= 1. - ${HOLES.depth.toFixed(3)} * smoothstep(uKick.y - ${(HOLES.soft / 2).toFixed(3)}, uKick.y + ${(HOLES.soft / 2).toFixed(3)}, n);
   }
   return mix(color, skyColor(normalize(vec3(d.x, max(d.y, 0.), d.z))), 1. - exp(-amount));
 }
@@ -184,11 +219,12 @@ export function applyMusic(music: MusicValues, react: Reaction | undefined, stil
   u.uMusic.value.set(music.energy, music.swell, music.low, music.air).multiplyScalar(react ? 1 : 0);
   u.uHit.value = music.hit * motion;
   u.uReact.value.set(fog, motion, 0, 0);
-  u.uKick.value.set(music.sway * motion, music.fog * fog, music.fogSeed, 0);
-  for (let k = 0; k < 4; k++) {
+  const open = music.fog * fog;
+  u.uKick.value.set(music.sway * motion, open > 0.01 ? holeEdge(open * HOLES.cover) : 0, music.fogSeed, 0);
+  for (let k = 0; k < KICK_SLOTS; k++) {
     const kick = music.kicks[k];
-    u.uKickAge.value.setComponent(k, kick && motion ? kick.age : 99);
-    u.uKickStrength.value.setComponent(k, kick ? kick.strength * motion : 0);
-    u.uKickId.value.setComponent(k, kick ? kick.id : 0);
+    u.uKickAges.value[k] = kick && motion ? kick.age : 99;
+    u.uKickStrengths.value[k] = kick ? kick.strength * motion : 0;
+    u.uKickIds.value[k] = kick ? kick.id : 0;
   }
 }

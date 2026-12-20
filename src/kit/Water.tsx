@@ -93,13 +93,13 @@ export function Water({ deep, shallow = deep, level = 0, waves = 0.5, center = [
           vec2 slope = vec2(0.);
           vec2 cell0 = floor(p / 24. - .5);
           for (int k = 0; k < 4; k++) {
-            float age = uKickAge[k];
-            float s = uKickStrength[k];
+            float age = uKickAges[k];
+            float s = uKickStrengths[k];
             if (age > 1.8 || s <= 0.) continue;
             float front = age * 5.;
             for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) {
               vec2 cell = cell0 + vec2(i, j);
-              float id = uKickId[k];
+              float id = uKickIds[k];
               if (hash13(vec3(cell, id)) > .5) continue;
               vec2 jitter = vec2(hash13(vec3(cell, id + 101.)), hash13(vec3(cell, id + 211.))) - .5;
               vec2 d = p - (cell + .5 + jitter * .33) * 24.;
@@ -118,7 +118,7 @@ export function Water({ deep, shallow = deep, level = 0, waves = 0.5, center = [
           float detail = (.15 + uWaves) * mix(1., .22, smoothstep(10., 400., dist));
           float e = .12 + dist * .004;
           float h = ripples(vWorld.xz);
-          vec2 ring = uKickAge.x < 1.8 ? rings(vWorld.xz) * .35 * mix(1., .3, smoothstep(30., 200., dist)) : vec2(0.);
+          vec2 ring = uKickAges[0] < 1.8 ? rings(vWorld.xz) * .35 * mix(1., .3, smoothstep(30., 200., dist)) : vec2(0.);
           vec3 n = normalize(vec3(
             (h - ripples(vWorld.xz + vec2(e, 0.))) / e * detail * .28 - ring.x, 1.,
             (h - ripples(vWorld.xz + vec2(0., e))) / e * detail * .28 - ring.y));

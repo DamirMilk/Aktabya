@@ -133,8 +133,11 @@ export const ACCENT_GAP = 3;
 
 /** Seconds a kick's rings spread on the water. */
 export const RING_SECONDS = 1.8;
-/** How many kicks ring at once (the shader takes four). */
-export const RINGS = 4;
+/**
+ * How many of the latest kicks reach the shaders (the water rings the newest four; the trees feel all
+ * of them, as the wave of each kick takes a while to roll out to the far trees).
+ */
+export const KICK_SLOTS = 12;
 
 const bytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
@@ -224,6 +227,8 @@ const swayRaw = (age: number) => Math.exp(-SWAY_DAMPING * swayW * age) * Math.si
 /** The first swing's peak, so one kick of strength 1 pushes a tree to 1. */
 const SWAY_PEAK = swayRaw(Math.atan(Math.sqrt(1 - SWAY_DAMPING * SWAY_DAMPING) / SWAY_DAMPING) / swayWd);
 
+export { SWAY_PEAK };
+
 /** One kick's push on a tree `age` seconds later: 0 at the kick, out to 1, back past rest, settling. */
 export const swing = (age: number) => (age <= 0 || age >= SWAY_SECONDS ? 0 : swayRaw(age) / SWAY_PEAK);
 
@@ -252,12 +257,12 @@ export function fogAt(e: Envelope, seconds: number): { open: number; seed: numbe
   return { open: 0, seed: 0 };
 }
 
-/** The last RINGS kicks still ringing (younger than RING_SECONDS), newest first. */
+/** The last KICK_SLOTS kicks still moving something (younger than SWAY_SECONDS), newest first. */
 export function ringingAt(e: Envelope, seconds: number): Kick[] {
   const out: Kick[] = [];
-  for (let i = lastKick(e, seconds); i >= 0 && out.length < RINGS; i--) {
+  for (let i = lastKick(e, seconds); i >= 0 && out.length < KICK_SLOTS; i--) {
     const age = seconds - e.kickTimes[i];
-    if (age >= RING_SECONDS) break;
+    if (age >= SWAY_SECONDS) break;
     out.push({ age, strength: e.kickStrengths[i], id: i });
   }
   return out;

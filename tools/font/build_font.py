@@ -35,10 +35,11 @@ def ink_x(g, y0, y1):
 
 
 GROW = 20  # Damir chose +20 on 2026-12-20: lowercase stroke ~85 units
-LOWER_NAMES = set('abcdefghijklmnopqrstuvwxyz') | {'ccaron', 'cacute', 'scaron', 'zcaron', 'dcroat', 'a_k_t_a_b_y_a'}
+LOWER_NAMES = set('abcdefghijklmnopqrstuvwxyz') | {'ccaron', 'cacute', 'scaron', 'zcaron', 'dcroat', 'a_k_t_a_b_y_a', 'h.T'}
 
 
 H_FLAG_CUT = 660  # height (units, before GROW) where the h's flag now ends
+H_AFTER_T = None  # the h after the sentence T: None = no flag at all, a height = a short flag ending there
 
 
 def shorten_flag(g, yc, stem_x=160):
@@ -82,6 +83,11 @@ def main(out):
     if H_FLAG_CUT:
         G['h'] = shorten_flag(G['h'], H_FLAG_CUT)
         glyphs['h'] = {'contours': to_contours(G['h'])}
+    # Damir 2026-12-20: in "The" the h's flag stood just after the T's bar and read as "T 1he". After the
+    # sentence T the h drops its flag.
+    from shapely.geometry import box as _box
+    G['h.T'] = shorten_flag(G['h'], H_AFTER_T) if H_AFTER_T else G['h'].difference(_box(-100, 540, 168, 1000)).buffer(0)
+    glyphs['h.T'] = {'contours': to_contours(G['h.T'])}
     # Damir 2026-12-20, from his sketch (image.jpg): the t has no crossbar any more. It takes the flag of his h and k
     # (from the stem top down-left at their angle) and a short tick to the right at the x-height.
     # drawn at the final weight with round ends, like the grown h and k; kept out of the GROW step
@@ -141,7 +147,8 @@ languagesystem latn dflt;
 @AFTER2 = [{' '.join(spacing.A_ALT2_AFTER)}];
 @LC = [a b c d e f g h i j k l m n o p q r s t u v w x y z ccaron cacute scaron zcaron dcroat];
 feature calt {{
-  sub T' @LC by T.text;
+  lookup SENTENCE_T {{ sub T' @LC by T.text; }} SENTENCE_T;
+  lookup H_AFTER_T {{ sub T.text h' by h.T; }} H_AFTER_T;
   sub @AFTER1 A' by A.alt1;
   sub @AFTER2 A' by A.alt2;
 }} calt;
@@ -164,4 +171,6 @@ feature liga {{
 
 
 if __name__ == '__main__':
+    if len(sys.argv) > 2:
+        H_AFTER_T = float(sys.argv[2])
     main(sys.argv[1] if len(sys.argv) > 1 else 'out/Aktabya')

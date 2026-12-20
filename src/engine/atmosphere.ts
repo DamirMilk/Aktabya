@@ -56,7 +56,7 @@ export const atmosphereUniforms = {
  * how much the kicks have cleared (their velocity, in a straight line): a soft kick makes small, faint
  * holes, a hard one large, clear ones.
  */
-export const HOLES = { scale: 1 / 40, cover: 0.5, soft: 0.1, depth: 0.8 };
+export const HOLES = { scale: 1 / 40, cover: 0.25, soft: 0.1, depth: 0.8 };
 
 /**
  * The hole noise's value above which 0%, 5%, ... 50% of the fog lies, sampled from the shader's own

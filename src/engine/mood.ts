@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { sampler } from './cameraPath.ts';
 import { atOf, type Layout } from './layout.ts';
-import type { Atmosphere, AtmosphereChange, Vec3 } from './types.ts';
+import type { Atmosphere, AtmosphereChange, Reaction, Vec3 } from './types.ts';
 
 /**
  * The light and air at one point of a world: its atmosphere with every default filled in and the
@@ -90,6 +90,44 @@ export function moodKeys({ atmosphere, songs }: Moods, layout: Layout, first: bo
       return [key(layout.songs[i].start, mood), key(layout.songs[i].end, mood)];
     }),
   ];
+}
+
+/**
+ * How far the music moves light and air at strength 1 (`Release.react`), as shares of the mood's own
+ * values. Brightness, density and movement only: no colour is ever changed. Everything that brightens
+ * or darkens much of the picture follows `energy`, the slow curve (see the flash test).
+ */
+export const LIGHT_INTENSITY = 0.15;
+/** Added to the sun's glow (sky and fog around the sun). */
+export const LIGHT_GLOW = 0.2;
+export const AIR_DENSITY = 0.12;
+/** Added to the fog's drift (how broken its banks are, not how fast they move), on `swell`. */
+export const AIR_DRIFT = 0.25;
+
+/**
+ * The mood as the song being heard moves it: the sun a little stronger and its glow wider as the song
+ * opens up, the fog thinner, its banks more broken with the phrases. `still` (reduced motion) leaves
+ * the drift alone. Strength 0 or silence give back the same mood.
+ */
+export function react(
+  mood: Mood,
+  music: { energy: number; swell: number },
+  strengths: Reaction | undefined,
+  still: boolean,
+): Mood {
+  const light = strengths?.light ?? 0;
+  const air = strengths?.air ?? 0;
+  if ((!light && !air) || (!music.energy && !music.swell)) return mood;
+  const out = { ...mood };
+  if (light) {
+    out.intensity = mood.intensity * (1 + LIGHT_INTENSITY * music.energy * light);
+    out.glow = mood.glow + LIGHT_GLOW * music.energy * light;
+  }
+  if (air) {
+    out.density = mood.density * (1 - AIR_DENSITY * music.energy * air);
+    if (!still) out.drift = Math.min(1, mood.drift + AIR_DRIFT * music.swell * air);
+  }
+  return out;
 }
 
 /** The mood at a point on the camera's way, on the same smooth curve the camera moves along. */

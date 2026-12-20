@@ -70,8 +70,12 @@ export const HIT_ATTACK = 1;
 export const HIT_DECAY = 3;
 /** Seconds a quake lasts, for whatever makes something of it. */
 export const QUAKE_SECONDS = 1.5;
-/** Seconds the reaction takes to come in when a song starts being heard, and to settle when it stops. */
-export const GATE_SECONDS = 1.5;
+/**
+ * Seconds the reaction takes to come in when a song starts being heard, and to settle when it stops.
+ * Not faster: sound switched on at a loud moment would brighten the picture by more than the flash
+ * bar allows (3% within a third of a second, test/react.test.ts); at 1.5 s it did.
+ */
+export const GATE_SECONDS = 3;
 
 const bytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 

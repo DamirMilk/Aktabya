@@ -5,8 +5,10 @@ import releaseModels from 'virtual:release-models';
 import { isBuilding } from '../kit/buildQueue';
 import { applyAtmosphere, applyMusic, noiseGLSL } from './atmosphere';
 import { sampleCamera } from './cameraPath';
+import { filmicGLSL } from './filmic';
 import { freeCamera } from './freeCamera';
 import { journey, useJourney, type LiveWorld } from './journey';
+import { react } from './mood';
 import { SILENT } from './music';
 import { loadMusic } from './musicFiles';
 import { clamp } from './route';
@@ -64,7 +66,7 @@ vec3 world(sampler2D t, vec2 uv, float streak){
   return c + max(glow - .6, 0.) * .3;
 }
 
-vec3 filmic(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14), 0., 1.); }
+${filmicGLSL}
 
 void main(){
   vec3 col;
@@ -230,15 +232,20 @@ function Compositor() {
     const aspect = state.size.width / state.size.height;
 
     const draw = (index: number, into: THREE.WebGLRenderTarget, side: 'from' | 'to' | null) => {
-      const mood = journey.moodAt(index, journey.cameraAtSide(index, side));
+      const world = journey.worlds.get(index);
+      const strengths = world?.stop.react;
+      // Only the world whose song is heard answers it, at its own strengths.
+      const heard = journey.music.index === index ? journey.music : SILENT;
+      const still = journey.reducedMotion;
+      const mood = react(journey.moodAt(index, journey.cameraAtSide(index, side)), heard, strengths, still);
       into.setSize(size.x, size.y);
       gl.setRenderTarget(into);
-      const world = journey.worlds.get(index);
       if (world) {
         if (side) placeCamera(world, index, aspect, side);
         applyAtmosphere(mood, journey.time);
-        applyMusic(journey.music.index === index ? journey.music : SILENT, world.stop.react, journey.reducedMotion);
-        if (journey.moods[index].length > 1) lightWorld(world, mood);
+        applyMusic(heard, strengths, still);
+        // A world with one mood is lit once by World; one whose light answers the music, every frame.
+        if (journey.moods[index].length > 1 || strengths?.light) lightWorld(world, mood);
         gl.render(world.scene, world.camera);
       } else {
         gl.clear();

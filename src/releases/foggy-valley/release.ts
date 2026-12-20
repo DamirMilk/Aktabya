@@ -10,7 +10,6 @@ export default defineRelease({
 
   ink: '#101715',
   align: 'left',
-  lettering: { width: 72, weight: 640 },
 
   atmosphere: {
     sky: { zenith: '#6d7d82', horizon: '#c3cbc8', falloff: 2.2 },

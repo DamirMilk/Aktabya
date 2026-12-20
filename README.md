@@ -56,7 +56,7 @@ The folder name is the link: `yoursite.com/#foggy-valley`. An underscore in fron
 
 The site opens on every release as a cover, newest first, and a Play all button that travels through all of them in a row. A cover shows that release on its own, ending with Releases (back to the covers) and Play all. A link to an album or song skips the start page and goes straight there, in Play all.
 
-A release's cover is its `cover.jpg` (or `.png`, `.webp`), square, shown as it is: band artwork carries its own name and title. Until it has one, the start page uses `snapshot.jpg`, a still of the world from its album title view, with the band's name and the release title laid over it in the release's own lettering and ink:
+A release's cover is its `cover.jpg` (or `.png`, `.webp`), square, shown as it is: band artwork carries its own name and title. Until it has one, the start page uses `snapshot.jpg`, a still of the world from its album title view, with the band's name and the release title laid over it in the band's font and the release's ink:
 
 ```
 npm run snapshots                  # every release

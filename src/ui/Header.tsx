@@ -2,6 +2,8 @@ import type { Band } from '../engine/types';
 
 interface Props {
   band: Band;
+  /** The world you are in, shown small under the band's name. */
+  album: string;
   visible: boolean;
   /** Back to the start page. */
   onHome: () => void;
@@ -17,12 +19,15 @@ interface Props {
   onPlay: () => void;
 }
 
-export function Header({ band, visible, onHome, soundOn, onSound, repeat, onRepeat, background, onBackground, playing, onPlay }: Props) {
+export function Header({ band, album, visible, onHome, soundOn, onSound, repeat, onRepeat, background, onBackground, playing, onPlay }: Props) {
   return (
     <header className="header" data-visible={visible} inert={!visible}>
-      <button className="band" onClick={onHome} title="Releases">
-        {band.name}
-      </button>
+      <div className="brand">
+        <button className="band" onClick={onHome} title="Releases">
+          {band.name}
+        </button>
+        <span className="album-name">{album}</span>
+      </div>
       <nav aria-label="Band">
         {band.links.map((l) => (
           <a key={l.label} href={l.href} target="_blank" rel="noreferrer">

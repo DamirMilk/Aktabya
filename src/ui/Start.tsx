@@ -31,7 +31,7 @@ export function Start({ band, stops, soundOn, onSound, onChoose }: Props) {
   return (
     <div className="start">
       <div className="start-inner">
-        <Lettering as="h1" text={band.name} visible={shown} width={110} weight={800} />
+        <Lettering as="h1" text={band.name} visible={shown} size="band" />
         <p>{band.intro}</p>
         <div className="start-actions">
           <button className="button" onClick={() => onChoose(null)}>
@@ -65,8 +65,8 @@ export function Start({ band, stops, soundOn, onSound, onChoose }: Props) {
 }
 
 /**
- * The release's picture with the band's name at the top and the title at the bottom, in the release's
- * own lettering and ink, over a soft band of its sky so they read on any picture. The band's own
+ * The release's picture with the band's name at the top and the title at the bottom, in the band's
+ * font and the release's ink, over a soft band of its sky so they read on any picture. The band's own
  * artwork (cover.jpg) is shown as it is: it carries its own.
  */
 function Cover({ stop, band }: { stop: Stop; band: string }) {
@@ -84,9 +84,7 @@ function Cover({ stop, band }: { stop: Stop; band: string }) {
       {!art?.artwork && (
         <>
           <span className="cover-band">{band}</span>
-          <span className="cover-name" style={{ fontStretch: `${stop.lettering?.width ?? 100}%`, fontWeight: stop.lettering?.weight ?? 700 }}>
-            {stop.title}
-          </span>
+          <span className="cover-name">{stop.title}</span>
         </>
       )}
     </span>

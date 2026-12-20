@@ -5,6 +5,16 @@
   initial-value: #ffffff;
 }
 
+/* The band's own font (tools/font): the band name and every title. One weight, one width: never synthesise
+   bold or stretch from it, and keep its kerning and letter swaps, which carry the logo's spacing. */
+@font-face {
+  font-family: 'Aktabya';
+  src: url('/fonts/Aktabya.woff2') format('woff2');
+  font-weight: 100 900;
+  font-stretch: 50% 200%;
+  font-display: block;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -83,6 +93,7 @@ ol {
 }
 
 .header nav {
+  flex: none;
   display: flex;
   gap: 1.75rem;
   font-size: 0.9375rem;
@@ -98,20 +109,60 @@ ol {
   text-underline-offset: 0.35em;
 }
 
+.band,
+.lettering,
+.cover-art {
+  font-family: 'Aktabya', 'Instrument Sans Variable', sans-serif;
+  font-weight: 400;
+  font-synthesis: none;
+  letter-spacing: normal;
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  min-width: 0;
+  margin-right: 1.5rem;
+}
+
 .band {
-  font-family: 'Anybody Variable', sans-serif;
-  font-stretch: 115%;
-  font-weight: 800;
-  font-size: 1.125rem;
+  font-size: 1.375rem;
+  line-height: 1;
+}
+
+/* The world you are in, small under the band's name. A long name ends in "…" rather than push the buttons. */
+.album-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0.8;
 }
 
 /* Titles */
 
+/* Every title: never wider than the screen word by word (--fit), a long one in about two lines (--fit-all,
+   down to 1.75rem), and at most --size. */
 .lettering {
-  font-family: 'Anybody Variable', sans-serif;
+  --size: clamp(2.75rem, 6.5vw, 6.25rem);
+  font-size: min(calc(var(--fit) * (1vw - 0.08rem)), max(1.75rem, min(calc(var(--fit-all) * (1vw - 0.08rem)), var(--size))));
+  line-height: 0.95;
+  /* The font's descenders (g, y, p) reach a third of an em below the line: room for them above the tagline. */
+  padding-bottom: 0.22em;
+}
+
+/* A song's title: about 60% of an album's. */
+.lettering[data-size='song'] {
+  --size: clamp(2rem, 4vw, 3.75rem);
+}
+
+/* The band's name on the start page: one short word, as big as before. */
+.lettering[data-size='band'] {
   font-size: min(calc(var(--fit) * (1vw - 0.08rem)), clamp(3.25rem, 10.5vw, 10rem));
-  line-height: 0.9;
-  letter-spacing: -0.02em;
 }
 
 .lettering .word {
@@ -120,8 +171,9 @@ ol {
   margin-right: 0.24em;
 }
 
+/* Letters stay inline, not inline-block: the font is then shaped across them, so kerning and the
+   letter swaps (the logo's A shapes, the sentence T) still apply. */
 .lettering .word > span {
-  display: inline-block;
   opacity: 0;
   filter: blur(0.16em);
   transition:
@@ -530,7 +582,6 @@ html:has(.start) {
   background: linear-gradient(var(--zenith), var(--horizon));
   box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.18);
   color: var(--cover-ink);
-  font-family: 'Anybody Variable', system-ui, sans-serif;
   transition: transform 300ms var(--ease);
 }
 
@@ -562,10 +613,7 @@ html:has(.start) {
 }
 
 .cover-band {
-  font-size: 7.5cqi;
-  font-stretch: 115%;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  font-size: 8.5cqi;
 }
 
 .cover-name {

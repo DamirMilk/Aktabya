@@ -1,6 +1,6 @@
 # The Aktabya font
 
-The band's lettering as a font, `Aktabya Regular`. The built files are in `public/fonts/`: `Aktabya.woff2` for the site, `Aktabya.otf` to install on a computer (Figma, Word, Photoshop). The site does not use it yet.
+The band's lettering as a font, `Aktabya Regular`. The built files are in `public/fonts/`: `Aktabya.woff2` for the site, `Aktabya.otf` to install on a computer (Figma, Word, Photoshop). The site sets the band name and every album and song title in it (`src/styles.css`); everything else stays in Instrument Sans.
 
 ![Test sheet](specimen.png)
 
@@ -11,11 +11,12 @@ The band's lettering as a font, `Aktabya Regular`. The built files are in `publi
 - **AKTABYA** typed in capitals comes out as the logo: the spacing is measured from the logo, and an A after T or Y takes the logo's other A shapes (`calt`, also spread over other letters).
 - **aktabya** typed in lowercase becomes the lowercase logo, traced as one piece (`liga`).
 - **T before a lowercase letter** becomes a bolder T with the bar on top (`T.text`), so "The" holds together. Capitals-only text keeps the logo T.
+- **h after that T** drops its flag (`h.T`): beside the T's bar the flag read as a 1, "T 1he".
 - **t** has no crossbar: a flag down-left from the top, like the h and k, and a short tick to the right.
 - **+ types the kolovrat.** The font has no plus sign. The kolovrat is also on U+E000.
 - Kerning is measured from the outlines (`spacing.py`, `autokern`), plus the logo's own pairs.
 
-Decisions Damir made on the way, so they are not undone by accident: lowercase without an outline; lowercase bolder by 20 units; the t without a crossbar and the bolder sentence T, from his sketch; the h's flag shortened so "that" does not read as "t hat" (`H_FLAG_CUT`); the kolovrat on + rather than the apostrophe, which lyrics need.
+Decisions Damir made on the way, so they are not undone by accident: lowercase without an outline; lowercase bolder by 20 units; the t without a crossbar and the bolder sentence T, from his sketch; the h's flag shortened so "that" does not read as "t hat" (`H_FLAG_CUT`), and gone after the sentence T (`H_AFTER_T`); the kolovrat on + rather than the apostrophe, which lyrics need.
 
 ## Build it again
 

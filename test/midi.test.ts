@@ -55,3 +55,13 @@ test('the offset between the drums file and the kicks heard in the mp3', () => {
   assert.deepEqual(offsetOf(midi, heard), { shift: -0.04, matched: 1 });
   assert.equal(offsetOf(midi, []), null);
 });
+
+test('a drum part moved onto the song: its tempo and where its first note falls', async () => {
+  const { placeDrums, tempoOf } = await import('../scripts/midi.mjs');
+  assert.ok(Math.abs(tempoOf(file) - 120) < 1e-9, 'the first tempo in the file');
+  const drums = { kicks: [[2, 1, 0.03], [3, 0.5, 0.03]], cymbals: [[2.5, 0.4, 0.01]], counts: {} };
+  const placed = placeDrums(drums, 240, { bpm: 120, firstNote: 10 });
+  assert.deepEqual(placed.kicks, [[10, 1, 0.06], [12, 0.5, 0.06]], 'half the tempo: twice as far apart, twice as long');
+  assert.deepEqual(placed.cymbals, [[11, 0.4, 0.02]]);
+  assert.deepEqual(placeDrums(drums, 240, {}).kicks, drums.kicks, 'nothing to change');
+});

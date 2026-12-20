@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as m from '../scripts/music-analysis.mjs';
-import { analysisHash, drumsHash, fileHash, isCurrent, readEnvelope, songsWithAudio, sourceHash } from '../scripts/music-files.mjs';
+import { analysisHash, drumsKey, fileHash, isCurrent, readEnvelope, songsWithAudio, sourceHash } from '../scripts/music-files.mjs';
 import { mp3Seconds } from '../scripts/mp3-length.mjs';
 import {
   ATTACK, CYMBAL_WEIGHT, decode, faded, cleared, FOG_LENGTH, FOG_QUICKEST, FOG_SETTLE, FOG_SLOWEST, fogAt, settleOf, GATE_SECONDS, HIT_ATTACK, HIT_DECAY, hitAt, KICK_SLOTS, QUAKE_SECONDS,
@@ -191,7 +191,7 @@ const analysis = analysisHash();
 for (const s of (await songsWithAudio()).filter((s) => s.present)) {
   test(`the envelope of ${s.key} fits its mp3`, (t) => {
     const envelope = readEnvelope(s.envelope);
-    if (!isCurrent(envelope, fileHash(s.mp3), analysis, drumsHash(s.drums))) {
+    if (!isCurrent(envelope, fileHash(s.mp3), analysis, drumsKey(s.drums, s.song.drums))) {
       t.skip(`${envelope ? 'stale' : 'missing'}: run npm run music ${s.key}`);
       return;
     }

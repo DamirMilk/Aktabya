@@ -13,14 +13,14 @@ import { createServer } from 'node:http';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { openChrome } from './chrome.mjs';
-import { drumsOf, offsetOf, parseMidi } from './midi.mjs';
+import { drumsOf, offsetOf, parseMidi, placeDrums, tempoOf } from './midi.mjs';
 import { lengthOf } from './mp3-length.mjs';
 import * as analysis from './music-analysis.mjs';
 import {
   ENVELOPE_VERSION,
   analysisFile,
   analysisHash,
-  drumsHash,
+  drumsKey,
   fileHash,
   isCurrent,
   readEnvelope,
@@ -50,7 +50,7 @@ const analysisSum = analysisHash();
 const todo = [];
 for (const s of all) {
   s.mp3Hash = fileHash(s.mp3);
-  s.drumsHash = drumsHash(s.drums);
+  s.drumsHash = drumsKey(s.drums, s.song.drums);
   s.stored = readEnvelope(s.envelope);
   if (force || !isCurrent(s.stored, s.mp3Hash, analysisSum, s.drumsHash)) todo.push(s);
 }
@@ -120,7 +120,8 @@ try {
     let drums = null;
     if (s.drumsHash) {
       try {
-        drums = drumsOf(parseMidi(readFileSync(s.drums)));
+        const bytes = readFileSync(s.drums);
+        drums = placeDrums(drumsOf(parseMidi(bytes)), tempoOf(bytes), s.song.drums);
       } catch (error) {
         fail(s, `its drums file cannot be read (${error.message})`);
         continue;

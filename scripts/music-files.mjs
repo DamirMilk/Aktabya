@@ -66,6 +66,9 @@ export function readEnvelope(path) {
 /** The drums file's hash, or null when the song has none. */
 export const drumsHash = (path) => (existsSync(path) ? fileHash(path) : null);
 
+/** The drums file's hash with how the song places it (`Song.drums`), or null when the song has none. */
+export const drumsKey = (path, placing) => (existsSync(path) ? `${fileHash(path)}${placing ? ` ${JSON.stringify(placing)}` : ''}` : null);
+
 /** Whether an envelope was made from this mp3 and drums file (or none) with this analysis. */
 export const isCurrent = (envelope, mp3Hash, analysis, drums = null) =>
   envelope?.version === ENVELOPE_VERSION && envelope.mp3 === mp3Hash && envelope.analysis === analysis && (envelope.drums ?? null) === drums;

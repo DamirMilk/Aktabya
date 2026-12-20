@@ -10,6 +10,29 @@ export const CYMBAL_NOTES = [42, 44, 46, 49, 51, 52, 53, 55, 57, 59];
 /** Two hits of the same kind closer than this (seconds) are one (layered notes in the DAW). */
 export const SAME_HIT = 0.005;
 
+/** The file's tempo at its start, in beats a minute (120 when it says none). */
+export function tempoOf(bytes) {
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  for (let i = 0; i + 5 < data.length; i++) {
+    if (data[i] === 0xff && data[i + 1] === 0x51 && data[i + 2] === 3) return 60e6 / ((data[i + 3] << 16) | (data[i + 4] << 8) | data[i + 5]);
+  }
+  return 120;
+}
+
+/**
+ * The drum part moved onto the song: at the song's tempo `bpm` instead of the file's own (`fileBpm`),
+ * its first note at `firstNote` seconds into the song. Lengths stretch with it. Either may be left out.
+ */
+export function placeDrums(drums, fileBpm, { bpm, firstNote } = {}) {
+  const all = [...drums.kicks, ...drums.cymbals].map(([t]) => t);
+  if (!all.length) return drums;
+  const first = Math.min(...all);
+  const ratio = bpm ? fileBpm / bpm : 1;
+  const start = firstNote ?? first * ratio;
+  const move = ([t, s, l]) => [Math.round((start + (t - first) * ratio) * 1000) / 1000, s, Math.round(l * ratio * 1000) / 1000];
+  return { ...drums, kicks: drums.kicks.map(move), cymbals: drums.cymbals.map(move) };
+}
+
 /**
  * Every note in the file: seconds from its start, how long it lasts (to its note-off, seconds), note
  * number, velocity 1-127, channel 0-15.

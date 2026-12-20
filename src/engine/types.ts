@@ -107,6 +107,13 @@ export interface Song {
   ink?: string;
   /** false: the camera ignores the quakes `npm run music` found in this song (where it picked wrong). */
   quakes?: false;
+  /**
+   * How the song's drums file (`<NN-slug>.drums.mid`) lines up with its mp3, when it was exported from
+   * another project or at another tempo: `bpm`, the song's own tempo (the file's tempo is replaced by
+   * it), and `firstNote`, where the drum part's first note falls in the song, in seconds. Run
+   * `npm run music` after changing either.
+   */
+  drums?: { bpm?: number; firstNote?: number };
 }
 
 /**

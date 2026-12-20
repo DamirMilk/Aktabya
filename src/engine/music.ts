@@ -63,6 +63,8 @@ export interface Stroke {
   id: number;
   /** A kick (the trees answer only kicks), or a cymbal. */
   kick: boolean;
+  /** Seconds the fog takes to flow back after it (its MIDI note's length times FOG_LENGTH). */
+  settle: number;
 }
 
 /** What the world hears this frame. All 0 (and nothing moving) when no song of world `index` is heard. */
@@ -84,6 +86,8 @@ export interface MusicValues {
   fogSeed: number;
   /** The latest strokes, newest first, for the trees and the water. */
   kicks: Stroke[];
+  /** The latest kicks whose push on the fog has not settled yet, newest first: each a puff in the fog. */
+  puffs: Stroke[];
 }
 
 export interface Quake {
@@ -104,6 +108,7 @@ export const SILENT: MusicValues = {
   fog: 0,
   fogSeed: 0,
   kicks: [],
+  puffs: [],
 };
 
 /** Seconds each curve is read ahead of what is heard: none, the world answers what it hears. */
@@ -148,6 +153,9 @@ export const FOG_SLOWEST = 12;
 /** How long the fog takes to come back after a kick whose MIDI note lasts `length` seconds. */
 export const settleOf = (length: number | undefined) =>
   length === undefined || !(length > 0) ? FOG_SETTLE : Math.min(FOG_SLOWEST, Math.max(FOG_QUICKEST, length * FOG_LENGTH));
+
+/** How many puffs in the fog at once (the shader takes three). */
+export const PUFFS = 3;
 
 /** Seconds a stroke's rings spread on the water. */
 export const RING_SECONDS = 1.5;
@@ -277,7 +285,19 @@ export function ringingAt(e: Envelope, seconds: number): Stroke[] {
   for (let i = lastStroke(e, seconds); i >= 0 && out.length < KICK_SLOTS; i--) {
     const age = seconds - e.strokeTimes[i];
     if (age >= SWAY_SECONDS) break;
-    out.push({ age, strength: weight(e, i), id: i, kick: e.strokeKick[i] === 1 });
+    out.push({ age, strength: weight(e, i), id: i, kick: e.strokeKick[i] === 1, settle: e.strokeSettle[i] });
+  }
+  return out;
+}
+
+/** The latest PUFFS kicks still pushing the fog (younger than their settling time), newest first. */
+export function puffsAt(e: Envelope, seconds: number): Stroke[] {
+  const out: Stroke[] = [];
+  for (let i = lastStroke(e, seconds); i >= 0 && out.length < PUFFS; i--) {
+    const age = seconds - e.strokeTimes[i];
+    if (age > FOG_SLOWEST) break;
+    if (!e.strokeKick[i] || age >= e.strokeSettle[i]) continue;
+    out.push({ age, strength: e.strokeStrengths[i], id: i, kick: true, settle: e.strokeSettle[i] });
   }
   return out;
 }
@@ -297,6 +317,7 @@ export function valuesAt(e: Envelope, index: number, seconds: number): MusicValu
     fog: fog.open,
     fogSeed: fog.seed,
     kicks: ringingAt(e, seconds),
+    puffs: puffsAt(e, seconds),
   };
 }
 
@@ -326,6 +347,7 @@ export function faded(v: MusicValues, gate: number): MusicValues {
     fog: v.fog * g,
     fogSeed: v.fogSeed,
     kicks: v.kicks.map((k) => ({ ...k, strength: k.strength * g })),
+    puffs: v.puffs.map((k) => ({ ...k, strength: k.strength * g })),
   };
 }
 
@@ -340,4 +362,5 @@ export const stilled = (v: MusicValues): MusicValues => ({
   sway: 0,
   fog: 0,
   kicks: [],
+  puffs: [],
 });

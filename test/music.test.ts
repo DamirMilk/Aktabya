@@ -319,5 +319,5 @@ test('the gate comes in and settles over GATE_SECONDS, and scales every value', 
   assert.equal(half.quake!.strength, 0.5);
   assert.equal(half.sway, v.sway / 2);
   assert.equal(half.kicks[0].strength, v.kicks[0].strength / 2);
-  assert.deepEqual(stilled(v), { ...v, swell: 0, low: 0, air: 0, hit: 0, quake: null, sway: 0, fog: 0, kicks: [] });
+  assert.deepEqual(stilled(v), { ...v, swell: 0, low: 0, air: 0, hit: 0, quake: null, sway: 0, fog: 0, kicks: [], puffs: [] });
 });

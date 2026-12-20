@@ -240,7 +240,7 @@ function Compositor() {
       if (world) {
         if (side) placeCamera(world, index, aspect, side);
         applyAtmosphere(mood, journey.time);
-        applyMusic(heard, strengths, journey.reducedMotion);
+        applyMusic(heard, strengths, journey.reducedMotion, world.camera);
         if (journey.moods[index].length > 1) lightWorld(world, mood);
         gl.render(world.scene, world.camera);
       } else {

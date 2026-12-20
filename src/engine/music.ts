@@ -148,6 +148,19 @@ export function stepGate(gate: number, heard: boolean, dt: number): number {
   return gate + Math.sign(goal - gate) * Math.min(Math.abs(goal - gate), dt / GATE_SECONDS);
 }
 
+/**
+ * How fast `energy` as the world sees it may move, in its 0-1 range per second. Light and fog follow
+ * it over much of the picture, and the flash bar allows 3% of brightness within a third of a second:
+ * this speed limit keeps that true whatever happens, a song's end falling to silence, a seek, sound
+ * switched on in a loud part. A whole swing from 0 to 1 takes about 8 s.
+ */
+export const ENERGY_SLEW = 0.12;
+
+/** One step of `energy` towards where the song is, at most ENERGY_SLEW per second. */
+export function slew(from: number, to: number, dt: number): number {
+  return from + Math.sign(to - from) * Math.min(Math.abs(to - from), ENERGY_SLEW * dt);
+}
+
 export function faded(v: MusicValues, gate: number): MusicValues {
   if (gate >= 1) return v;
   if (gate <= 0) return SILENT;

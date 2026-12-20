@@ -5,7 +5,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import * as THREE from 'three';
 import { filmic } from '../src/engine/filmic.ts';
 import { AIR_DENSITY, AIR_DRIFT, LIGHT_GLOW, LIGHT_INTENSITY, moodOf, react, type Mood } from '../src/engine/mood.ts';
-import { decode, faded, stepGate, valuesAt, type Envelope, type MusicFile } from '../src/engine/music.ts';
+import { decode, faded, slew, stepGate, valuesAt, type Envelope, type MusicFile } from '../src/engine/music.ts';
 import type { Reaction, Release, Song } from '../src/engine/types.ts';
 import { analysisHash, fileHash, isCurrent, readEnvelope, songsWithAudio } from '../scripts/music-files.mjs';
 
@@ -126,22 +126,30 @@ function brightness(rest: Mood, moved: Mood, glow: number): number {
 }
 
 /**
- * The largest change of brightness within FLASH_SECONDS while a song plays: listened to throughout, and
- * with the reaction coming in (sound switched on) at the song's loudest moment, which is also the
- * fastest the gate can take it away.
+ * The largest change of brightness within FLASH_SECONDS while a song plays, as sound.ts makes it (the
+ * gate for the fast curves, the speed limit for energy): heard from its start to its end, heard from
+ * its loudest moment on (sound switched on there), and heard until its loudest moment (switched off).
  */
 function worstFlash(e: Envelope, rest: Mood, strengths: Reaction, fov: number): number {
   const dt = 1 / e.rate;
   const frames = e.energy.length;
   const glow = glowShare(rest, fov);
-  const series = (gateAt: (i: number) => number) =>
-    Array.from({ length: frames }, (_, i) => brightness(rest, react(rest, faded(valuesAt(e, 0, i * dt), gateAt(i)), strengths, false), glow));
+  const series = (heardAt: (i: number) => boolean) => {
+    const out: number[] = [];
+    // A few seconds after the end too, while it settles.
+    for (let i = 0, gate = 0, energy = 0; i < frames + 10 * e.rate; i++) {
+      const heard = i < frames && heardAt(i);
+      const v = valuesAt(e, 0, Math.min(i, frames - 1) * dt);
+      gate = stepGate(gate, heard, dt);
+      energy = slew(energy, heard ? v.energy : 0, dt);
+      out.push(brightness(rest, react(rest, { ...faded(v, gate), energy }, strengths, false), glow));
+    }
+    return out;
+  };
   const loudest = e.energy.indexOf(Math.max(...e.energy));
-  const gates: number[] = [];
-  for (let i = 0, g = 0; i < frames; i++) gates.push(i < loudest ? 0 : (g = stepGate(g, true, dt)));
   const window = Math.round(FLASH_SECONDS * e.rate);
   let worst = 0;
-  for (const b of [series(() => 1), series((i) => gates[i])]) {
+  for (const b of [series(() => true), series((i) => i >= loudest), series((i) => i < loudest)]) {
     for (let i = 0; i + 1 < b.length; i++) {
       const part = b.slice(i, i + window + 1);
       worst = Math.max(worst, Math.max(...part) / Math.min(...part) - 1);

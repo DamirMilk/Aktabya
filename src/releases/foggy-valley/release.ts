@@ -31,6 +31,6 @@ export default defineRelease({
 
   sound: { ambience: 'wind' },
   // While a song plays: the light swells a little and the fog thins and breaks up as the song opens up.
-  react: { light: 0.5, air: 0.5 },
+  react: { light: 1, air: 1 },
   scene: () => import('./Scene'),
 });

@@ -95,14 +95,18 @@ export function moodKeys({ atmosphere, songs }: Moods, layout: Layout, first: bo
 /**
  * How far the music moves light and air at strength 1 (`Release.react`), as shares of the mood's own
  * values. Brightness, density and movement only: no colour is ever changed. Everything that brightens
- * or darkens much of the picture follows `energy`, the slow curve (see the flash test).
+ * or darkens much of the picture follows `energy`, which sound.ts lets move only so fast (ENERGY_SLEW),
+ * so these can be large without flashing (test/react.test.ts).
+ * The sun's own brightening is held to +8% by the hue check: more, and the warm sun on the valley's
+ * dark browns turns them visibly more orange after the tone mapping.
  */
-export const LIGHT_INTENSITY = 0.15;
+export const LIGHT_INTENSITY = 0.08;
 /** Added to the sun's glow (sky and fog around the sun). */
-export const LIGHT_GLOW = 0.2;
-export const AIR_DENSITY = 0.12;
+export const LIGHT_GLOW = 0.35;
+/** The fog thins by up to half in the loudest parts. */
+export const AIR_DENSITY = 0.5;
 /** Added to the fog's drift (how broken its banks are, not how fast they move), on `swell`. */
-export const AIR_DRIFT = 0.25;
+export const AIR_DRIFT = 0.5;
 
 /**
  * The mood as the song being heard moves it: the sun a little stronger and its glow wider as the song

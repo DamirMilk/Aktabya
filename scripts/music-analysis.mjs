@@ -18,16 +18,17 @@ export const RATE = 20;
 export const FLOOR_DB = -90;
 
 // The curves: smoothing (full width at half maximum, seconds) and the fixed range, in dBFS, that is
-// read as 0 to 1. First guesses, to be set from the printed percentiles of the real songs.
+// read as 0 to 1. Set from the printed percentiles of the first four songs (2026-12-20): their quiet
+// parts sit near the bottom, their loudest near the top. A later master outside them clamps.
 export const ENERGY_SECONDS = 4;
-export const ENERGY_DB = [-36, -9];
+export const ENERGY_DB = [-26, -13];
 export const SWELL_SECONDS = 0.8;
-export const SWELL_DB = [-36, -9];
+export const SWELL_DB = [-26, -13];
 export const LOW_SECONDS = 0.6;
-export const LOW_DB = [-40, -14];
+export const LOW_DB = [-32, -14];
 export const LOW_BAND = [20, 150];
 export const AIR_SECONDS = 0.6;
-export const AIR_DB = [-50, -24];
+export const AIR_DB = [-48, -30];
 export const AIR_BAND = [4000, 10000];
 
 /** FFT for the bands and the hits, Hann window, centred on each frame. */

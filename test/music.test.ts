@@ -5,7 +5,7 @@ import * as m from '../scripts/music-analysis.mjs';
 import { analysisHash, fileHash, isCurrent, readEnvelope, songsWithAudio, sourceHash } from '../scripts/music-files.mjs';
 import { mp3Seconds } from '../scripts/mp3-length.mjs';
 import {
-  decode, faded, GATE_SECONDS, HIT_ATTACK, HIT_DECAY, hitAt, QUAKE_SECONDS, quakeAt, sample, SILENT, stepGate, stilled, valuesAt,
+  decode, ENERGY_SLEW, faded, GATE_SECONDS, slew, HIT_ATTACK, HIT_DECAY, hitAt, QUAKE_SECONDS, quakeAt, sample, SILENT, stepGate, stilled, valuesAt,
   type Envelope,
 } from '../src/engine/music.ts';
 
@@ -203,6 +203,12 @@ test('quakeAt gives the latest quake for QUAKE_SECONDS after it', () => {
   assert.deepEqual(quakeAt(e, 5), { age: 0, strength: 0.8 });
   assert.ok(Math.abs(quakeAt(e, 6)!.age - 1) < 1e-9);
   assert.equal(quakeAt(e, 5 + QUAKE_SECONDS), null);
+});
+
+test('energy as the world sees it moves at most ENERGY_SLEW a second', () => {
+  assert.equal(slew(0, 1, 1), ENERGY_SLEW);
+  assert.equal(slew(0.5, 0.52, 1), 0.52);
+  assert.equal(slew(1, 0, 0.5), 1 - ENERGY_SLEW / 2);
 });
 
 test('the gate comes in and settles over GATE_SECONDS, and scales every value', () => {

@@ -2,7 +2,7 @@ import { defineRelease } from '../../engine/types';
 
 // Placeholder. Replace the texts, keep or change the world. Songs are in songs/.
 export default defineRelease({
-  title: 'Space',
+  title: 'Departure',
   type: 'ep',
   date: '2026-03-20',
   tagline: 'Four songs recorded with the windows shut.',

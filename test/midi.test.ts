@@ -59,23 +59,16 @@ test('a drum part moved onto the song: its tempo and where its first note falls'
   assert.deepEqual(placeDrums(drums, 240, {}).kicks, drums.kicks, 'nothing to change');
 });
 
-test('a file with only markers: each marker a strike, its name giving strength and how slowly the fog returns', async () => {
-  const { markersOf } = await import('../scripts/midi.mjs');
+test('markers and cue points are skipped: only notes are strikes', () => {
   const name = (text: string) => [...text].map((c) => c.charCodeAt(0));
   const track = [
     ...event(0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20), // 120 bpm
-    ...event(480, 0xff, 0x06, 3, ...name('110')), // 0.5 s: strength 110
-    ...event(480, 0xff, 0x06, 6, ...name('64 4,5')), // 1 s: strength 64, fog back over 4.5 s
-    ...event(960, 0xff, 0x07, 3, ...name('hit')), // 2 s: a cue point, no number: the defaults
+    ...event(480, 0xff, 0x06, 3, ...name('110')), // a marker at 0.5 s
+    ...event(0, 0x99, 36, 100), // a kick at 0.5 s
+    ...event(480, 0xff, 0x07, 3, ...name('hit')), // a cue point at 1 s
     ...event(0, 0xff, 0x2f, 0),
   ];
-  const onlyMarkers = Uint8Array.from([...chunk('MThd', [0, 0, 0, 1, 0x01, 0xe0]), ...chunk('MTrk', track)]);
-  const notes = parseMidi(onlyMarkers);
-  assert.equal(notes.length, 0);
-  assert.deepEqual(notes.markers.map((m: { t: number }) => m.t), [0.5, 1, 2]);
-  assert.deepEqual(markersOf(notes.markers), [
-    [0.5, 0.87, 0.25],
-    [1, 0.5, 0.45],
-    [2, 0.79, 0.25],
-  ]);
+  const notes = parseMidi(Uint8Array.from([...chunk('MThd', [0, 0, 0, 1, 0x01, 0xe0]), ...chunk('MTrk', track)]));
+  assert.deepEqual(notes.map((n) => [n.t, n.note]), [[0.5, 36]]);
+  assert.deepEqual(drumsOf(notes).kicks, [[0.5, 0.79, 0]]);
 });

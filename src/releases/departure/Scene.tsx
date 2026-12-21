@@ -65,7 +65,7 @@ function Asteroids() {
   );
 }
 
-export default function Space() {
+export default function Departure() {
   return (
     <>
       <Nebula />

@@ -20,6 +20,8 @@ import type { Stop } from './types';
 /** Renders the one or two visible worlds to textures and combines them into the final picture. */
 
 const MAX_DPR = 1.75;
+/** The paint's brush at strength 1: its radius as a share of the picture's height. */
+const PAINT_BRUSH = 0.008;
 
 const vertexShader = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
 
@@ -28,9 +30,71 @@ varying vec2 vUv;
 uniform sampler2D tFrom, tTo;
 uniform vec2 uSize;
 uniform float uMix, uClock, uDefocus, uExposure, uGrain;
-uniform float uStreak, uDetail, uSoftness, uVeil, uRim;
+uniform float uStreak, uDetail, uSoftness, uVeil, uRim, uBrush;
 uniform vec3 uVeilColor, uRimColor;
+uniform vec2 uPaintFrom, uPaintTo;
 ${noiseGLSL}
+
+// The picture as a painting: a generalised Kuwahara filter, eight sectors with polynomial weights
+// (Kyprianidis et al. 2010). Each sector's mean and spread are measured; the calmest sectors win, so
+// flat areas become even patches and edges stay sharp. \`paint\`: strength, and its share on near things,
+// which write alpha 1 (the sky and what is drawn into it leave alpha 0). Measured on colours squeezed
+// into 0-1 (c / (1 + c)), so a bright sun does not outweigh everything around it.
+// How sharply the calmest sector wins: higher gives flatter patches and harder edges, lower a blur.
+const float PAINT_HARD = 3000.;
+vec3 painted(sampler2D t, vec2 uv, vec2 paint){
+  vec4 here = textureLod(t, uv, 0.);
+  float radius = uBrush * paint.x * mix(1., paint.y, clamp(here.a, 0., 1.));
+  if (radius < 1.) return here.rgb;
+  const int R = 4;
+  float stride = radius / float(R);
+  float lod = max(0., log2(stride) - .5);
+  vec2 texel = stride / uSize;
+  vec4 m[8];
+  vec3 s[8];
+  for (int k = 0; k < 8; k++) { m[k] = vec4(0.); s[k] = vec3(0.); }
+  const float zeta = .3;
+  const float zeroCross = .58;
+  float eta = (zeta + cos(zeroCross)) / (sin(zeroCross) * sin(zeroCross));
+  for (int j = -R; j <= R; j++) {
+    for (int i = -R; i <= R; i++) {
+      vec2 v = vec2(float(i), float(j)) / float(R);
+      if (dot(v, v) > 1.) continue;
+      vec3 c = textureLod(t, uv + vec2(float(i), float(j)) * texel, lod).rgb;
+      c = c / (1. + c);
+      float w[8];
+      float sum = 0.;
+      vec2 r = v;
+      for (int h = 0; h < 2; h++) {
+        float vxx = zeta - eta * r.x * r.x, vyy = zeta - eta * r.y * r.y, z;
+        z = max(0., r.y + vxx); w[h] = z * z;
+        z = max(0., -r.x + vyy); w[h + 2] = z * z;
+        z = max(0., -r.y + vxx); w[h + 4] = z * z;
+        z = max(0., r.x + vyy); w[h + 6] = z * z;
+        r = .70710678 * vec2(v.x - v.y, v.x + v.y);
+      }
+      for (int k = 0; k < 8; k++) sum += w[k];
+      float g = exp(-3.125 * dot(v, v)) / max(sum, 1e-6);
+      for (int k = 0; k < 8; k++) {
+        float wk = w[k] * g;
+        m[k] += vec4(c * wk, wk);
+        s[k] += c * c * wk;
+      }
+    }
+  }
+  vec4 o = vec4(0.);
+  vec3 plain = vec3(0.);
+  for (int k = 0; k < 8; k++) {
+    vec3 mean = m[k].rgb / max(m[k].w, 1e-6);
+    vec3 spread = abs(s[k] / max(m[k].w, 1e-6) - mean * mean);
+    float w = 1. / (1. + pow(PAINT_HARD * (spread.r + spread.g + spread.b), 4.));
+    o += vec4(mean * w, w);
+    plain += mean;
+  }
+  vec3 c = o.w > 1e-6 ? o.rgb / o.w : plain / 8.;
+  c = min(c, vec3(.999));
+  return c / (1. - c);
+}
 
 // Smooth lookup in a small mip level; plain bilinear shows blocks.
 vec3 soft(sampler2D t, vec2 uv, float lod){
@@ -44,7 +108,7 @@ vec3 soft(sampler2D t, vec2 uv, float lod){
        + g1.y * (g0.x * textureLod(t, vec2(a.x, b.y), lod).rgb + g1.x * textureLod(t, b, lod).rgb);
 }
 
-vec3 world(sampler2D t, vec2 uv, float streak){
+vec3 world(sampler2D t, vec2 uv, float streak, vec2 paint){
   vec3 c;
   if (streak > .004) {
     c = vec3(0.);
@@ -59,9 +123,13 @@ vec3 world(sampler2D t, vec2 uv, float streak){
   } else {
     c = textureLod(t, uv, 0.).rgb;
   }
+  // Painted as the streak of a jump dies away, so the paint does not pop in after it.
+  if (paint.x > 0. && streak < .06 && uDefocus <= .01) c = mix(c, painted(t, uv, paint), 1. - streak / .06);
   // Light spilling out of bright areas.
   vec3 glow = soft(t, uv, 3.) * .4 + soft(t, uv, 5.) * .6;
-  return c + max(glow - .6, 0.) * .3;
+  // Cut by its brightest channel, not each by itself: a warm light would spill nothing but red.
+  float bright = max(glow.r, max(glow.g, glow.b));
+  return c + glow * max(bright - .6, 0.) / max(bright, .6) * .3;
 }
 
 vec3 filmic(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14), 0., 1.); }
@@ -70,11 +138,11 @@ void main(){
   vec3 col;
   vec2 c = (vUv - .5) * vec2(uSize.x / uSize.y, 1.);
   if (uMix <= 0.) {
-    col = world(tFrom, vUv, 0.);
+    col = world(tFrom, vUv, 0., uPaintFrom);
   } else {
     float hump = 4. * uMix * (1. - uMix);
-    vec3 a = world(tFrom, vUv, uStreak * .5 * smoothstep(0., .8, uMix));
-    vec3 b = world(tTo, vUv, uStreak * .5 * smoothstep(1., .2, uMix));
+    vec3 a = world(tFrom, vUv, uStreak * .5 * smoothstep(0., .8, uMix), uPaintFrom);
+    vec3 b = world(tTo, vUv, uStreak * .5 * smoothstep(1., .2, uMix), uPaintTo);
     // The next world opens from the middle, along a cloud-shaped edge that flies past you.
     float n = fbm(vec3(c * uDetail * (1.6 - uMix), uClock * .05 + uMix * .8));
     float edge = length(c) * .45 + (n - .5) * 1.3 + .3;
@@ -199,6 +267,9 @@ function Compositor() {
         uRim: { value: 0 },
         uVeilColor: { value: new THREE.Color() },
         uRimColor: { value: new THREE.Color() },
+        uBrush: { value: 0 },
+        uPaintFrom: { value: new THREE.Vector2() },
+        uPaintTo: { value: new THREE.Vector2() },
       },
     });
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
@@ -262,6 +333,9 @@ function Compositor() {
     u.uDefocus.value = journey.defocus;
     u.uExposure.value = blend(a.exposure, b.exposure);
     u.uGrain.value = blend(a.grain, b.grain);
+    u.uBrush.value = PAINT_BRUSH * size.y;
+    (u.uPaintFrom.value as THREE.Vector2).set(a.paint, a.paintNear);
+    (u.uPaintTo.value as THREE.Vector2).set(b.paint, b.paintNear);
     if (blending) {
       const t = transitions[journey.stops[to].arrival ?? 'mist'];
       const still = journey.reducedMotion;

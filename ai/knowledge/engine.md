@@ -57,6 +57,16 @@ A world can be kilometres long (Foggy Valley: 2.9 km, 13 stops). It cannot all b
 - **In `npm run dev`:** M shows the values; [ and ] shift the reaction 5 ms against the sound; `journey.musicOverride` holds values still to look at a reaction.
 - Uniforms are shared through `atmosphereUniforms` (`musicGLSL` for vertex shaders, part of `atmosphereGLSL` for fragments; never both in one stage). A kit shader reacting to the music must not put its settings in `useShader`'s deps.
 
+## Painted look (`painted` in `Stage.tsx`)
+
+A world can look painted: `atmosphere.paint` (0 off, the default, to 1) runs a generalised Kuwahara filter (eight sectors, polynomial weights) over its picture in the compositor, before tone mapping. Each pixel takes the mean of the calmest sector around it, so flat areas become even patches and edges stay sharp. Off everywhere now: Departure used it until its places became real paintings (2026-12-22).
+
+- **Near and far by alpha:** near things are painted at `paintNear` times the strength (default 0.35), so straight lines indoors stay crisp while the sky is brushed. Opaque materials write alpha 1; something drawn into the sky clears alpha to 0 with custom blending (`blendSrcAlpha`/`blendDstAlpha` zero; as Departure's Earth did). The `Sky` alone writes 1, so a world without such a backdrop is all "near".
+- **Brush:** `PAINT_BRUSH` (radius as a share of the picture's height, 0.008), sampled on a 9 by 9 grid from a mip level, so the cost does not grow with the screen. `PAINT_HARD` decides how firmly the calmest sector wins: too low and the filter is only a blur (255, the textbook value for 0-255 colours, blurred everything here: colours are squeezed into 0-1 first).
+- During a jump's streak it fades in as the streak dies, so it does not pop on arrival. Off while the start page blurs the picture.
+- The glow around bright areas is cut by the brightest channel, not per channel: cut per channel, a warm light spilled pure red onto dark things in front of it (2026-12-22).
+- Cost: about 50 texture reads a pixel, only in worlds that use it. On Damir's laptop (Intel Arc 140T, 1600 x 1000, 2026-12-22) it takes 5-7 ms a frame: Departure 22 ms at Earth (15 without paint), 14 ms among the stars (9 without). To measure: headless Chrome with `--use-angle=d3d11` uses the real GPU; time frames with a `gl.readPixels` after each, or an uncapped browser only queues them.
+
 ## Glide (`journey.updateGlide`, `updateRide`)
 
 While a song plays, the camera moves on from its stop to `glideEnd` (the next song's stop; after the last song halfway to the world's edge), arriving as the song ends. `cameraAt` = the scroll's progress + `glide`, put through a stiff spring (`ride`) so a jump of either is never a jump of the camera.
@@ -80,7 +90,7 @@ While a song plays, the camera moves on from its stop to `glideEnd` (the next so
 - **No WebGL:** `PlainStage` runs the journey and sound without 3D; texts and links still work. A failing scene drops to it through `StageBoundary`.
 - **Reduced motion:** camera sway, streaks and the lens zoom are skipped, and jumps are fast fades.
 - **Slow machines:** `useAdaptiveResolution` drops pixel ratio in steps and never raises it again.
-- **Scenes** animate with `useWorldFrame` (only runs while the world is visible), not `useFrame`.
+- **Scenes** animate with `useWorldFrame` (only runs while the world is visible), not `useFrame`. It also gives `place`, where the camera is along the songs (`placeOf` in `layout.ts`, tested: k at song k's stop, running to k + 1 while song k plays, in step with it): for a world whose scenery follows the songs. Departure turns away from Earth and gathers speed on it.
 - **Fog:** `atmosphere.ts` patches every material so fog takes the sky's colour. New materials get it by themselves; a material with its own `onBeforeCompile` starts it with `Object.assign(shader.uniforms, atmosphereFor(material))`, or its fog is wrong and it does not fade in; a custom shader needs `atmosphereGLSL` from the kit.
 
 ## Tests

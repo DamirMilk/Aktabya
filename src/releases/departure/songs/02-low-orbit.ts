@@ -10,5 +10,7 @@ export default defineSong({
   length: '0:40',
   // Put the mp3 in public/audio/departure/ and remove the // to hear it.
   // audio: '/audio/departure/02-low-orbit.mp3',
-  // No view yet: the camera stops halfway between its neighbours. Press F and K in the dev site to place it.
+  // The ringed planet: the sun from the right, so half of it lies in shadow.
+  atmosphere: { sun: { direction: [0.85, 0.28, -0.35], color: '#fff3e2', intensity: 4 } },
+  // No view: the camera stays on the deck, as at every song of the album (see release.ts).
 });

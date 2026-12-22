@@ -1,4 +1,11 @@
-import { defineRelease } from '../../engine/types';
+import { defineRelease, type View } from '../../engine/types';
+
+/**
+ * Where the camera stays: at the height of the window's middle, 33 m from it, looking out. The target is
+ * the glass, not something far outside: the camera's sway with the mouse and its creep grow with the
+ * distance to it, and at 93 m the whole hall swung.
+ */
+const DECK: View = { position: [0, 24, 33], target: [0, 24, 0], fov: 55 };
 
 // Placeholder. Replace the texts, keep or change the world. Songs are in songs/.
 export default defineRelease({
@@ -10,26 +17,24 @@ export default defineRelease({
 
   ink: '#e9eefc',
   align: 'right',
+  lettering: { width: 150, weight: 300 },
   arrival: 'warp',
 
   atmosphere: {
-    sky: { zenith: '#04050c', horizon: '#080b18', falloff: 1, stars: 1 },
-    sun: { direction: [0.85, 0.28, -0.35], color: '#fff3e2', intensity: 4, disc: 1.4, glow: 0.12 },
+    // Space, with Earth's light from below: `ground` lights the deck faintly as earthshine.
+    sky: { zenith: '#01030a', horizon: '#030816', ground: '#3a4f72', falloff: 1, stars: 0 },
+    sun: { direction: [0.35, 1, -0.8], color: '#fff6ea', intensity: 1.6, disc: 0, glow: 0.05 },
     fog: { density: 0 },
-    ambient: 0.35,
-    exposure: 1.15,
-    grain: 0.05,
+    ambient: 0.45,
+    exposure: 1,
+    grain: 0.035,
   },
 
-  // The way in and the way out. Run the site, press F to fly around and K to copy a view.
-  arrive: [
-    { position: [-40, 24, 60], target: [-120, 12, -500], fov: 62, roll: -10 },
-    { position: [4, 4, -70], target: [-140, 6, -560], fov: 52, roll: 6 },
-  ],
-  leave: [
-    { position: [30, -6, -300], target: [10, -10, -1000], fov: 50, roll: 2 },
-    { position: [52, -16, -960], target: [64, -24, -1500], fov: 48, roll: -6 },
-  ],
+  // The camera stands on the deck for the whole album (Phase 4 of the plan makes every song a warp to
+  // its own place outside). Songs without a view take the deck's: between `arrive`'s last view and
+  // `leave`'s first, which are the same. The way out flies to the glass.
+  arrive: [DECK],
+  leave: [DECK, { position: [0, 24, 6], target: [0, 22, -90], fov: 50 }],
 
   sound: { ambience: 'void' },
   scene: () => import('./Scene'),

@@ -33,6 +33,7 @@ export default defineRelease({
 
   ink: '#f4efe6',
   align: 'left',
+  lettering: { width: 100, weight: 700 },
   arrival: 'mist', // mist, flare, warp or burn
 
   atmosphere: {

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type * as THREE from 'three';
 import { checkShots, sampleCamera, steady } from './cameraPath';
-import { atOf, centred, focusOf, glideEnd, layoutOf, shotsOf, type Layout } from './layout';
+import { atOf, centred, focusOf, glideEnd, layoutOf, placeOf, shotsOf, type Layout } from './layout';
 import { moodAt, moodKeys, type Mood, type MoodKey } from './mood';
 import { SILENT, stilled, type MusicValues } from './music';
 import { boundaries, locate, progressOf, stepFrom, type Mark, type RouteState } from './route';
@@ -390,6 +390,12 @@ class Journey {
       r.speed += (w * w * (goal - r.at) - 2 * w * r.speed) * h;
       r.at += r.speed * h;
     }
+  }
+
+  /** Where world `index`'s camera is along its songs, in songs (`placeOf`): k at song k's stop. */
+  place(index: number) {
+    const layout = this.layouts[index];
+    return layout ? placeOf(layout, this.cameraAt(index), index === 0, index === this.stops.length - 1) : 0;
   }
 
   /** `cameraAt`, except for the side of a self-jump the camera is leaving from. */

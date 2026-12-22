@@ -150,8 +150,6 @@ export interface Release {
   /** Colour and placement of the text over the world. */
   ink: string;
   align?: 'left' | 'center' | 'right';
-  /** How its song titles and its title on the start page's cover are set (the Anybody font): width 50-150, weight 100-900. */
-  lettering?: { width?: number; weight?: number };
   atmosphere: Atmosphere;
   /** The way in, in order. The first view is where the zoom from the previous world lands. */
   arrive: View[];

@@ -5,7 +5,7 @@
   initial-value: #ffffff;
 }
 
-/* The band's own font (tools/font): the band name, album titles and the kolovrat on the covers. One weight, one width: never synthesise
+/* The band's own font (tools/font): the band name, every album title and the kolovrat on the covers. One weight, one width: never synthesise
    bold or stretch from it, and keep its kerning and letter swaps, which carry the logo's spacing. */
 @font-face {
   font-family: 'Aktabya';
@@ -111,7 +111,8 @@ ol {
 
 .band,
 .lettering,
-.cover-sign {
+.cover-sign,
+.cover-name {
   font-family: 'Aktabya', 'Instrument Sans Variable', sans-serif;
   font-weight: 400;
   font-synthesis: none;
@@ -155,14 +156,12 @@ ol {
   padding-bottom: 0.22em;
 }
 
-/* A song's title: about 60% of an album's, in Anybody. Its width and weight are the album's (`lettering`). */
-.lettering[data-size='song'],
-.cover-name {
-  font-family: 'Anybody Variable', system-ui, sans-serif;
-  letter-spacing: -0.02em;
-}
-
+/* A song's title: about 60% of an album's, in Anybody, narrow: one cut for all albums. */
 .lettering[data-size='song'] {
+  font-family: 'Anybody Variable', system-ui, sans-serif;
+  font-stretch: 72%;
+  font-weight: 640;
+  letter-spacing: -0.02em;
   --size: clamp(2rem, 4vw, 3.75rem);
 }
 
@@ -626,7 +625,6 @@ html:has(.start) {
 .cover-name {
   font-size: max(0.8125rem, 7cqi);
   line-height: 1.1;
-  letter-spacing: 0;
   text-wrap: balance;
 }
 

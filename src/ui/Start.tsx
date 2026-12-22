@@ -3,7 +3,7 @@ import releaseModels from 'virtual:release-models';
 import { hintModels } from '../engine/modelFiles';
 import type { Band, Stop } from '../engine/types';
 import { coverOf } from './covers';
-import { anybody, Lettering } from './Lettering';
+import { Lettering } from './Lettering';
 import { scrimOf, TYPES, when } from './ReleaseText';
 
 /** The band's sign, a glyph of its own in the Aktabya font (tools/font). */
@@ -69,7 +69,7 @@ export function Start({ band, stops, soundOn, onSound, onChoose }: Props) {
 
 /**
  * The release's picture with the band's kolovrat at the top and the title, small, at the bottom, in the
- * release's own lettering and ink, over a soft band of its sky so they read on any picture. The band's
+ * band's font and the release's ink, over a soft band of its sky so they read on any picture. The band's
  * own artwork (cover.jpg) is shown as it is: it carries its own.
  */
 function Cover({ stop }: { stop: Stop }) {
@@ -87,9 +87,7 @@ function Cover({ stop }: { stop: Stop }) {
       {!art?.artwork && (
         <>
           <span className="cover-sign">{KOLOVRAT}</span>
-          <span className="cover-name" style={anybody(stop.lettering)}>
-            {stop.title}
-          </span>
+          <span className="cover-name">{stop.title}</span>
         </>
       )}
     </span>

@@ -18,7 +18,7 @@ public/audio/foggy-valley/01-arrival.mp3
 - A leading underscore hides a folder (`_foggy-valley/`) or a song file (`songs/_04-draft.ts`). `add-song` still counts hidden files when it picks the next number.
 - Song files must match `NN-slug.ts`, or the site throws at startup with the file name.
 - Albums are ordered by `date` (`band.order` in `src/site.config.ts`), songs by track number. The start page's covers and Play all follow the same order.
-- Covers are found by glob in `src/ui/covers.ts`: `cover.*` before `snapshot.*`. Neither: the world's sky. A snapshot or the sky gets the band's kolovrat and the title, small, over it (`Cover` in `src/ui/Start.tsx`: the release's `lettering` and `ink`, on a band of `scrimOf` its sky); a `cover.*` is shown untouched.
+- Covers are found by glob in `src/ui/covers.ts`: `cover.*` before `snapshot.*`. Neither: the world's sky. A snapshot or the sky gets the band's kolovrat and the title, small, over it (`Cover` in `src/ui/Start.tsx`: the band's font and the release's `ink`, on a band of `scrimOf` its sky); a `cover.*` is shown untouched.
 
 ## Colour
 
@@ -41,9 +41,9 @@ Each place is a square painting Damir makes in Gemini (2048 px: no window, ship,
 
 ## Album (`Release` in `src/engine/types.ts`)
 
-Texts (`title`, `type` single|ep|lp, `date`, `tagline`, `links`), looks (`ink`, `align`, `lettering`, `atmosphere`), `arrival` transition, `pace`, `glide`, `sound.ambience`, `scene`, and the camera's way through: `arrive: View[]` and `leave: View[]`, each at least one view.
+Texts (`title`, `type` single|ep|lp, `date`, `tagline`, `links`), looks (`ink`, `align`, `atmosphere`), `arrival` transition, `pace`, `glide`, `sound.ambience`, `scene`, and the camera's way through: `arrive: View[]` and `leave: View[]`, each at least one view.
 
-Two fonts for titles (Damir, 2026-12-22). The band name, the album titles in the worlds and the kolovrat (U+E000) are in the band's own font, Aktabya (`public/fonts/`, built by `tools/font/`). Song titles and the titles on the covers are in Anybody, in the album's `lettering` (width 50-150, weight 100-900): he tried them in Aktabya and preferred the original.
+Two fonts for titles (Damir, 2026-12-22). The band name, every album title (in the worlds and, small, on the covers) and the kolovrat (U+E000) are in the band's own font, Aktabya (`public/fonts/`, built by `tools/font/`). Song titles are in Anybody, narrow (width 72%, weight 640: Foggy Valley's old cut), the same for every album: no per-album lettering.
 
 - `pace` scales all of the world's scrolling: 1 normal, below 1 less, above 1 more. Foggy Valley uses 0.85, because twelve songs and 23 `via` points made 36 screens.
 - `react` (`{ fog, motion }`, each 0 to 1, default none): how much the world answers its songs' strikes. `fog`: each strike pushes the fog in a puff; `motion`: the pines are thrown apart, rings spread on water. Foggy Valley has both at 1.

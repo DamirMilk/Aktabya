@@ -2,6 +2,10 @@
 
 Things that cost time once, or would have. Newest first. Format: date, what happened, what to do. Keep under 150 lines: merge or delete entries that stopped being true.
 
+## 2026-12-22 Word showed Courier New instead of the installed Aktabya font
+
+The browser and Figma drew the font; Word listed it and drew Courier New. fontTools' `FontBuilder` leaves `OS/2.ulCodePageRange1` at 0, so Windows listed the font under the script "Other" only, and a program that asks GDI for a Western (ANSI) font, as Word does, got a substitute. `fontfile.py` now sets code pages 1252 and 1250. To check a font without Word: `AddFontResourceEx` a renamed copy with `FR_PRIVATE`, `CreateFontIndirect` with `lfCharSet = 0`, and read `GetTextFace`; it must answer with the font's own name. After a rebuild the old file has to be uninstalled and the new one installed, with Word closed.
+
 ## 2026-12-20 A drums MIDI from FL Studio ran twice as fast as the song
 
 FL Studio writes a 6/8 project at 247 as 247 quarter notes a minute where the song has 247 eighths, so every player reads the file twice as fast (Hungry Soil's strikes ended at 0:55 instead of 1:49). Its "Pattern" and "Song selection" exports gave the same notes; an EZdrummer track that plays from its own song track exports no notes at all. Fix per song with `drums: { bpm }` (and `firstNote` if the start is off). Ask Damir where the first strike falls; do not fit the MIDI to onsets detected in the mp3: his strikes were snares moved onto the kick note, and dense low-end hits make any fit look good.

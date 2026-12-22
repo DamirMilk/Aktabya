@@ -99,8 +99,11 @@ def build(glyphs, cmap, fea, out, family='Aktabya'):
     fb.setupNameTable({'familyName': family, 'styleName': 'Regular', 'uniqueFontIdentifier': ps,
                        'fullName': family + ' Regular', 'psName': ps, 'version': 'Version 1.0',
                        'copyright': 'Copyright 2026 AKTABYA'})
+    # Code pages 1252 (Latin 1) and 1250 (Latin 2, for Č Ć Đ). Left at 0, Windows lists the font under
+    # the script "Other" only, and Word, which asks for a Western font, gets Courier New instead.
     fb.setupOS2(sTypoAscender=ASC, sTypoDescender=DESC, sTypoLineGap=0, usWinAscent=ASC + 50,
-                usWinDescent=-DESC + 50, sCapHeight=CAP, sxHeight=XH, achVendID='AKTB', fsType=0)
+                usWinDescent=-DESC + 50, sCapHeight=CAP, sxHeight=XH, achVendID='AKTB', fsType=0,
+                ulCodePageRange1=0b11)
     fb.setupPost()
     if fea: addOpenTypeFeaturesFromString(fb.font, fea)
     fb.save(out + '.otf')

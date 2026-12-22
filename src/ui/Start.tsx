@@ -3,8 +3,11 @@ import releaseModels from 'virtual:release-models';
 import { hintModels } from '../engine/modelFiles';
 import type { Band, Stop } from '../engine/types';
 import { coverOf } from './covers';
-import { Lettering } from './Lettering';
+import { anybody, Lettering } from './Lettering';
 import { scrimOf, TYPES, when } from './ReleaseText';
+
+/** The band's sign, a glyph of its own in the Aktabya font (tools/font). */
+const KOLOVRAT = '\uE000';
 
 interface Props {
   band: Band;
@@ -51,7 +54,7 @@ export function Start({ band, stops, soundOn, onSound, onChoose }: Props) {
                 onPointerEnter={() => hint(s.slug)}
                 onFocus={() => hint(s.slug)}
               >
-                <Cover stop={s} band={band.name} />
+                <Cover stop={s} />
                 <span className="cover-facts">
                   {TYPES[s.type]} · {when(s.date)}
                 </span>
@@ -65,11 +68,11 @@ export function Start({ band, stops, soundOn, onSound, onChoose }: Props) {
 }
 
 /**
- * The release's picture with the band's name at the top and the title at the bottom, in the band's
- * font and the release's ink, over a soft band of its sky so they read on any picture. The band's own
- * artwork (cover.jpg) is shown as it is: it carries its own.
+ * The release's picture with the band's kolovrat at the top and the title, small, at the bottom, in the
+ * release's own lettering and ink, over a soft band of its sky so they read on any picture. The band's
+ * own artwork (cover.jpg) is shown as it is: it carries its own.
  */
-function Cover({ stop, band }: { stop: Stop; band: string }) {
+function Cover({ stop }: { stop: Stop }) {
   const art = coverOf(stop.slug);
   const { sky } = stop.atmosphere;
   const style = {
@@ -83,8 +86,10 @@ function Cover({ stop, band }: { stop: Stop; band: string }) {
       {art && <img src={art.src} alt="" loading="lazy" decoding="async" />}
       {!art?.artwork && (
         <>
-          <span className="cover-band">{band}</span>
-          <span className="cover-name">{stop.title}</span>
+          <span className="cover-sign">{KOLOVRAT}</span>
+          <span className="cover-name" style={anybody(stop.lettering)}>
+            {stop.title}
+          </span>
         </>
       )}
     </span>

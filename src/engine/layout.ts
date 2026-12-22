@@ -225,6 +225,26 @@ export function glideEnd(layout: Layout, index: number): number {
   return next ? next.start : (layout.out ?? (layout.songs[index].end + layout.length - 0.5) / 2);
 }
 
+/**
+ * Where along its songs a world's camera is, in songs: 0 at the first song's stop, 1 at the second's,
+ * k + 0.5 halfway from song k to song k + 1. While a song plays its glide carries the camera from its
+ * stop to the next, so this runs from k to k + 1 over song k, in step with it. Before the first song
+ * it is negative (-1 where the album title starts); after the last song it runs on to the number of
+ * songs where the last glide ends. For scenes whose outside follows the songs (Departure). `at` is the
+ * camera's 0-1 over the world, as `atOf` gives it.
+ */
+export function placeOf(layout: Layout, at: number, first: boolean, last: boolean): number {
+  const from = first ? 0.5 : -0.5;
+  const to = last ? layout.length - 0.5 : layout.length + 0.5;
+  const r = from + at * (to - from);
+  const starts = layout.songs.map((m) => m.start);
+  const n = starts.length;
+  if (n === 0) return -1;
+  if (r < starts[0]) return (r - starts[0]) / (starts[0] - layout.album.start);
+  for (let k = 0; k < n - 1; k++) if (r < starts[k + 1]) return k + (r - starts[k]) / (starts[k + 1] - starts[k]);
+  return n - 1 + (r - starts[n - 1]) / (glideEnd(layout, n - 1) - starts[n - 1]);
+}
+
 /** Camera shots for one world. */
 export function shotsOf(path: Path, layout: Layout, first: boolean, last: boolean): Shot[] {
   const from = first ? 0.5 : -0.5;

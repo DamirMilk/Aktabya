@@ -18,7 +18,7 @@ public/audio/foggy-valley/01-arrival.mp3
 - A leading underscore hides a folder (`_foggy-valley/`) or a song file (`songs/_04-draft.ts`). `add-song` still counts hidden files when it picks the next number.
 - Song files must match `NN-slug.ts`, or the site throws at startup with the file name.
 - Albums are ordered by `date` (`band.order` in `src/site.config.ts`), songs by track number. The start page's covers and Play all follow the same order.
-- Covers are found by glob in `src/ui/covers.ts`: `cover.*` before `snapshot.*`. Neither: the world's sky. A snapshot or the sky gets the band's name and the title over it (`Cover` in `src/ui/Start.tsx`: the band's font and the release's `ink`, on a band of `scrimOf` its sky); a `cover.*` is shown untouched.
+- Covers are found by glob in `src/ui/covers.ts`: `cover.*` before `snapshot.*`. Neither: the world's sky. A snapshot or the sky gets the band's kolovrat and the title, small, over it (`Cover` in `src/ui/Start.tsx`: the release's `lettering` and `ink`, on a band of `scrimOf` its sky); a `cover.*` is shown untouched.
 
 ## Colour
 
@@ -28,16 +28,26 @@ AKTABYA's look is deliberate, and colour is the strictest part of it: **one colo
 - Each picture keeps to it: a stop, every moment of the glide and of a jump, the start page's covers. An album may move its colour along the way with songs' `atmosphere`, as long as no picture ends up with more.
 - When something is brightened it must stay its own colour. Too bright goes towards white, never into another colour (amber must not become yellow). Nothing that reacts to the music ever changes a colour, only brightness, density and movement.
 - Muted, not saturated: the fog does the rest.
-- **Departure (`src/releases/departure/`) is relaxed** (Damir, 2026-12-21): a painted-anime voyage cannot carry its skies in one colour. There, two colours in a picture is the normal case, not the rare one; more than two only at a stop Damir signs off by name. The bridge's interior is white, gainsboro and greys, so it never uses up a colour: both go to what is outside the window. Anything on the bridge that glows (console lights, screens, indicators) is white or one of the two colours outside. Every other world keeps the rule above, and Departure is no precedent for them.
+- **Departure (`src/releases/departure/`) is relaxed** (Damir, 2026-12-21): a painted-anime voyage cannot carry its skies in one colour. There, two colours in a picture is the normal case, not the rare one; more than two only at a stop Damir signs off by name. The deck's interior is dark greys and steel (Damir chose dark over white on 2026-12-21), so it never uses up a colour: both go to what is outside the window. Anything on the deck that glows is white or one of the two colours outside; there are no screens. Every other world keeps the rule above, and Departure is no precedent for them.
+
+## Paintings outside Departure's window
+
+Each place is a square painting Damir makes in Gemini (2048 px: no window, ship, people or text, few stars, two colours, a dark gap in the middle to fly into). `python tools/pictures/bake.py nebula <painting> <name>` writes `public/pictures/departure/<name>.webp` and `<name>-map.png`, how it flows (along the brush strokes) and what is near. `Outside.tsx` moves it: gas flowing in two overlapping turns, near parts growing faster, the zoom driven by the song. `unfilmed` cancels the compositor's film curve, so it shows as painted. Earth leaves by pitching up: a painting has an edge at its sides, but only dark sky at its top. About 0.3-0.6 MB and 25 MB of graphics memory each: with many places, load only the neighbours.
+
+- **It must move all the time** (Damir, 2026-12-22: a still nebula is "static and dull"). Judge a place by frames seconds apart, not by one still. The nebula has `alive` (gas banks cut from the painting rushing past, wandering light, flashes, a slow roll). Earth starts at 2.6 times its painted size and shrinks to 1 with the song and with the clock; below 1 the window would show the painting's edge, so its face also draws together towards the horizon without end.
+- **Not every place is a painting.** Song 2 is the album's first world in real 3D (`RingedWorld.tsx`): ringed planet, moon, gas clouds, asteroid belt. Damir asked for that picture back by name (2026-12-22), so its sand, pink and blue stand although they are more than two colours. Whatever flies past must stay in front of the wall (z below -14) and outside the window's radius, or it comes into the hall.
+- The hall's floor is full of people (`People.tsx`), seen only when dragging: groups that talk in turns, loners at the window, walkers. One draw call; the limbs move in the vertex shader. `GROUPS` and `WALKERS` set how many.
+- A song may turn the sun for its place (`atmosphere.sun`); the steel is then darkened in `Deck.tsx`, or the interior goes white.
 
 ## Album (`Release` in `src/engine/types.ts`)
 
-Texts (`title`, `type` single|ep|lp, `date`, `tagline`, `links`), looks (`ink`, `align`, `atmosphere`), `arrival` transition, `pace`, `glide`, `sound.ambience`, `scene`, and the camera's way through: `arrive: View[]` and `leave: View[]`, each at least one view.
+Texts (`title`, `type` single|ep|lp, `date`, `tagline`, `links`), looks (`ink`, `align`, `lettering`, `atmosphere`), `arrival` transition, `pace`, `glide`, `sound.ambience`, `scene`, and the camera's way through: `arrive: View[]` and `leave: View[]`, each at least one view.
 
-Titles have no per-album look: the band name and every album and song title are set in the band's own font, Aktabya (`public/fonts/`, built by `tools/font/`). Damir chose one lettering for all worlds on 2026-12-20; the old `lettering` width and weight are gone.
+Two fonts for titles (Damir, 2026-12-22). The band name, the album titles in the worlds and the kolovrat (U+E000) are in the band's own font, Aktabya (`public/fonts/`, built by `tools/font/`). Song titles and the titles on the covers are in Anybody, in the album's `lettering` (width 50-150, weight 100-900): he tried them in Aktabya and preferred the original.
 
 - `pace` scales all of the world's scrolling: 1 normal, below 1 less, above 1 more. Foggy Valley uses 0.85, because twelve songs and 23 `via` points made 36 screens.
 - `react` (`{ fog, motion }`, each 0 to 1, default none): how much the world answers its songs' strikes. `fog`: each strike pushes the fog in a puff; `motion`: the pines are thrown apart, rings spread on water. Foggy Valley has both at 1.
+- `atmosphere.paint` (0 to 1, default 0) paints the picture over (a Kuwahara filter, see "Painted look" in `ai/knowledge/engine.md`); `atmosphere.paintNear` is its share on near things (default 0.35). No world uses it now.
 - `atmosphere.fog.base` is the height where the fog is at full `density`; it thins with `height` above it and thickens below. Default 0. Worlds that climb move it up per song (see Song).
 
 ## Song (`Song`)

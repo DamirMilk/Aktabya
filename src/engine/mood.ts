@@ -26,6 +26,8 @@ export interface Mood {
   ambient: number;
   exposure: number;
   grain: number;
+  paint: number;
+  paintNear: number;
 }
 
 export interface MoodKey {
@@ -36,6 +38,7 @@ export interface MoodKey {
 const VECTORS = ['zenith', 'horizon', 'ground', 'sunDirection', 'sunColor'] as const;
 const NUMBERS = [
   'falloff', 'stars', 'clouds', 'intensity', 'disc', 'glow', 'density', 'height', 'base', 'drift', 'ambient', 'exposure', 'grain',
+  'paint', 'paintNear',
 ] as const;
 
 const rgb = (color: string) => new THREE.Color(color).toArray() as Vec3;
@@ -66,6 +69,8 @@ export function moodOf(atmosphere: Atmosphere, change: AtmosphereChange = {}): M
     ambient: all.ambient ?? 1,
     exposure: all.exposure ?? 1,
     grain: all.grain ?? 0.05,
+    paint: all.paint ?? 0,
+    paintNear: all.paintNear ?? 0.35,
   };
 }
 

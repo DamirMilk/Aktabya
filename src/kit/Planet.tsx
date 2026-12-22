@@ -109,21 +109,22 @@ export function Planet({ position, radius, colors, surface = 'gas', air, ring, t
         uColor: { value: new THREE.Color(ring?.color ?? '#ffffff') },
         uInner: { value: ring?.inner ?? 1 },
         uOuter: { value: ring?.outer ?? 2 },
-        uCenter: { value: new THREE.Vector3(...position) },
         uRadius: { value: radius },
         uVeil: { value: veil },
       },
       vertexShader: /* glsl */ `
-        varying vec3 vLocal, vWorld;
+        varying vec3 vLocal, vWorld, vCenter;
         void main(){
           vLocal = position;
+          // From the matrix, so the shadow is right for a planet that moves too.
+          vCenter = modelMatrix[3].xyz;
           vec4 w = modelMatrix * vec4(position, 1.);
           vWorld = w.xyz;
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
       fragmentShader: /* glsl */ `
-        varying vec3 vLocal, vWorld;
-        uniform vec3 uColor, uCenter; uniform float uInner, uOuter, uRadius, uVeil;
+        varying vec3 vLocal, vWorld, vCenter;
+        uniform vec3 uColor; uniform float uInner, uOuter, uRadius, uVeil;
         ${atmosphereGLSL}
         void main(){
           float k = (length(vLocal.xy) - uInner) / (uOuter - uInner);
@@ -131,14 +132,14 @@ export function Planet({ position, radius, colors, surface = 'gas', air, ring, t
           bands *= 1. - .85 * smoothstep(.03, .0, abs(k - .62));
           float a = bands * smoothstep(0., .06, k) * smoothstep(1., .9, k);
           // Shadow of the planet on its ring.
-          vec3 rel = vWorld - uCenter;
+          vec3 rel = vWorld - vCenter;
           float along = dot(rel, uSunDir);
           float off = length(rel - uSunDir * along);
           float lit = along > 0. ? 1. : smoothstep(uRadius * .97, uRadius * 1.03, off);
           gl_FragColor = vec4(uColor * uSunColor * (lit * 1.1 + .01), a * (1. - uVeil * .6));
         }`,
     }),
-    [ring?.color, ring?.inner, ring?.outer, radius, veil, ...position],
+    [ring?.color, ring?.inner, ring?.outer, radius, veil],
   );
 
   useWorldFrame(({ dt }) => {

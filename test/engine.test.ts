@@ -68,7 +68,7 @@ test('shots out of order are rejected by name', () => {
 });
 
 // Inside a world: album, songs, and the camera path through them.
-import { atOf, centred, fillViews, focusOf, glideEnd, layoutOf, shotsOf } from '../src/engine/layout.ts';
+import { atOf, centred, fillViews, focusOf, glideEnd, layoutOf, placeOf, shotsOf } from '../src/engine/layout.ts';
 import type { View } from '../src/engine/types.ts';
 
 const v = (z: number): View => ({ position: [0, 10, z], target: [0, 0, z - 100] });
@@ -211,4 +211,20 @@ test('uneven stretches: checkpoints move so every subject stays near the middle 
   // A 60 m and a 280 m stretch cannot both be halved by one checkpoint; the best balance beats halfway.
   assert.ok(off(p) < off(legs.map((l) => l / 2)) * 0.5, `off ${off(p).toFixed(3)} against halfway ${off(legs.map((l) => l / 2)).toFixed(3)}`);
   p.forEach((x, k) => assert.ok(x >= legs[k] * 0.15 - 1e-9, `checkpoint ${k} keeps off the subject before`));
+});
+
+test('the place along the songs: k at song k, running to k + 1 over its glide, negative before the first', () => {
+  const l = layoutOf({ songs: [{}, {}, {}] });
+  for (const [first, last] of [[true, true], [false, false]] as const) {
+    const place = (r: number) => placeOf(l, atOf(l, r, first, last), first, last);
+    l.songs.forEach((m, k) => assert.ok(Math.abs(place(m.start) - k) < 1e-9, `song ${k}`));
+    assert.ok(Math.abs(place((l.songs[0].start + l.songs[1].start) / 2) - 0.5) < 1e-9, 'halfway from the first song to the second');
+    assert.ok(Math.abs(place(glideEnd(l, 2)) - 3) < 1e-9, 'the end of the last glide');
+    assert.ok(Math.abs(place(l.album.start) + 1) < 1e-9, 'the album title');
+    let before = -Infinity;
+    for (let r = l.album.start; r <= glideEnd(l, 2); r += 0.05) {
+      assert.ok(place(r) >= before - 1e-9, 'never goes back');
+      before = place(r);
+    }
+  }
 });

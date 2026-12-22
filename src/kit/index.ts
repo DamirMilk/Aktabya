@@ -14,7 +14,7 @@ export { Particles } from './Particles';
 export { Pines } from './Pines';
 export { Planet } from './Planet';
 export { Reeds } from './Reeds';
-export { Rocks } from './Rocks';
+export { createRock, Rocks } from './Rocks';
 export { Scatter, useSpots, type Spot } from './Scatter';
 export { Smoke } from './Smoke';
 export { Spin } from './Spin';

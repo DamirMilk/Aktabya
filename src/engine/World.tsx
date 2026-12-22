@@ -13,6 +13,8 @@ export interface WorldFrame {
   dt: number;
   /** 0 when the visitor arrives at this release, 1 when they leave it. */
   progress: number;
+  /** Where the camera is along the songs, in songs: k at song k's stop, k to k + 1 while song k plays (`placeOf`). */
+  place: number;
   camera: THREE.PerspectiveCamera;
 }
 
@@ -22,7 +24,7 @@ export function useWorldFrame(callback: (frame: WorldFrame) => void) {
   useFrame((_, dt) => {
     const world = journey.worlds.get(index);
     if (!world || journey.weight(index) === 0) return;
-    callback({ time: journey.time, dt: Math.min(dt, 0.1), progress: journey.progress(index), camera: world.camera });
+    callback({ time: journey.time, dt: Math.min(dt, 0.1), progress: journey.progress(index), place: journey.place(index), camera: world.camera });
   });
 }
 

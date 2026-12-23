@@ -10,9 +10,9 @@ const DECK: View = { position: [0, 24, 33], target: [0, 24, 0], fov: 55 };
 // Placeholder. Replace the texts, keep or change the world. Songs are in songs/.
 export default defineRelease({
   title: 'Departure',
-  type: 'ep',
+  type: 'lp',
   date: '2026-03-20',
-  tagline: 'Four songs recorded with the windows shut.',
+  tagline: 'One window, and everything we left behind it.',
   links: [{ label: 'Spotify' }, { label: 'Bandcamp' }, { label: 'Vinyl' }],
 
   ink: '#e9eefc',

@@ -3,7 +3,8 @@ import { journey } from '../../engine/journey';
 import { smoothstep, useWorldFrame } from '../../kit';
 import { Deck } from './Deck';
 import { outside, Outside, TURN } from './Outside';
-import { ringed, RingedWorld } from './RingedWorld';
+import { ringed } from './ringed';
+import { RingedWorld } from './RingedWorld';
 
 /**
  * Departure: the voyage seen from the observation deck at the ship's bow. The camera stays on the deck

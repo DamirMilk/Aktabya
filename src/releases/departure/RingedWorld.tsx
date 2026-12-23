@@ -1,26 +1,19 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useRef } from 'react';
 import * as THREE from 'three';
-import { journey } from '../../engine/journey';
-import { atmosphereGLSL, createRock, Planet, random, smoothstep, useGeometry, useShader, useWorldFrame } from '../../kit';
+import { atmosphereGLSL, smoothstep, useShader, useWorldFrame } from '../../kit';
+import { Belt } from './Belt';
+import { PaintedMoon, PaintedPlanet } from './PaintedPlanet';
+import { ringed } from './ringed';
 import { WINDOW } from './window';
 
 /**
  * The album's first world, from before the deck, now seen through the window: a ringed planet with its
- * moon, gas clouds behind it and an asteroid belt the ship flies through. Real 3D, not a painting.
+ * moon, gas clouds behind it and an asteroid belt the ship flies through. Real 3D, drawn the way an
+ * anime background is painted: flat tones with hard edges, warm shadows instead of black, ink around
+ * the rocks. The look was set by a picture Damir had painted over a screenshot (2026-12-23).
  * The planet comes nearer for the whole song and slips past on the left as it ends; the rocks stream
  * past the hull all the time.
- *
- * `ringed.at` is set by Scene.tsx: the place along the songs, 0 at this one's stop, 1 at the next.
  */
-export const ringed = {
-  at: -1,
-  /** How much of it shows, 0 to 1. */
-  uShow: { value: 0 },
-};
-
-/** Far enough in front of the wall that nothing passes into the hall. */
-const NEAREST = 14;
-const DEEP = 640;
 
 /** Glowing gas clouds, infinitely far. */
 function Clouds() {
@@ -38,10 +31,25 @@ function Clouds() {
       varying vec3 vDir;
       uniform float uShow;
       ${atmosphereGLSL}
+      // A few bright stars with four points, as painters put them in. Where: x, y on a plane ahead, and size.
+      const vec3 GLINTS[7] = vec3[7](vec3(-.2, .56, 1.), vec3(.3, -.17, .7), vec3(.43, -.18, .85), vec3(.33, -.29, 1.), vec3(-.08, -.46, .6), vec3(.56, .27, .6), vec3(.12, .47, .5));
+      vec3 glints(vec3 d){
+        if (d.z > -.2) return vec3(0.);
+        vec2 at = d.xy / -d.z;
+        float sum = 0.;
+        for (int i = 0; i < 7; i++) {
+          vec2 o = abs(at - GLINTS[i].xy) / (GLINTS[i].z * (.85 + .15 * sin(uTime * .9 + float(i) * 2.4)));
+          if (max(o.x, o.y) > .05) continue;
+          sum += 1.6 * exp(-dot(o, o) / 5e-6) + exp(-o.x / .006 - o.y / .0009) + exp(-o.y / .006 - o.x / .0009) + .12 * exp(-length(o) / .006);
+        }
+        return vec3(.62, .8, 1.) * sum;
+      }
       void main(){
         vec3 d = normalize(vDir);
         vec3 q = d * 2.1 + vec3(4., 0., 2.);
         float warp = fbm(q * 1.3 + uTime * .006);
+        // Brushed: the gas is dragged along its own bends, in strokes.
+        q += (vnoise(vec3(d.x * 9. + warp * 7., d.y * 30. + warp * 16., d.z * 9.)) - .5) * .09;
         float n = fbm(q + warp * 1.5);
         float lanes = fbm(q * 2.6 + warp * 2.);
         // A band across the sky, broken up by dark dust.
@@ -50,7 +58,9 @@ function Clouds() {
         vec3 c = mix(vec3(.05, .12, .42), vec3(.62, .16, .38), smoothstep(.4, .65, warp));
         c = mix(c, vec3(1., .62, .38), pow(gas, 2.) * .5);
         c *= gas * 1.15 * smoothstep(.75, .35, lanes);
-        gl_FragColor = vec4(c * uShow, 1.);
+        // Its heart is nearly white.
+        c += vec3(.2, .17, .22) * smoothstep(.62, .95, gas) * smoothstep(.7, .4, lanes);
+        gl_FragColor = vec4((c + glints(d)) * uShow, 1.);
       }`,
   }));
   useWorldFrame(() => {
@@ -62,62 +72,6 @@ function Clouds() {
     </mesh>
   );
 }
-
-/** Rocks streaming towards the ship and past it, each tumbling, and back to the far end when past. */
-function Belt({ count, seed, color, size, spread }: { count: number; seed: number; color: string; size: (r: number) => number; spread: number }) {
-  const ref = useRef<THREE.InstancedMesh>(null!);
-  const geometry = useGeometry(() => createRock(seed, 6), [seed]);
-  const flown = useRef(0);
-  const dummy = useMemo(() => new THREE.Object3D(), []);
-  const rocks = useMemo(() => {
-    const rand = random(seed);
-    return Array.from({ length: count }, () => {
-      const s = size(rand());
-      // A flat belt, a little tilted, open along the ship's own way: none may touch the window.
-      let x = 0;
-      let y = 0;
-      do {
-        x = (rand() - 0.5) * 2 * spread;
-        y = (rand() - 0.5) * 90 + x * 0.12;
-      } while (Math.hypot(x, y) < WINDOW.radius + 12 + s * 1.6);
-      return { x, y, z: rand() * DEEP, s, flat: 0.6 + rand() * 0.4, turn: [rand() * 6, rand() * 6], spin: (rand() - 0.5) * 0.5 };
-    });
-  }, [count, seed, spread, size]);
-
-  // They move every frame, so bounds worked out once would be wrong.
-  useLayoutEffect(() => {
-    ref.current.frustumCulled = false;
-  }, []);
-
-  useWorldFrame(({ dt }) => {
-    const { at } = ringed;
-    const show = ringed.uShow.value;
-    ref.current.visible = show > 0;
-    if (show <= 0) return;
-    const rush = 1 - smoothstep(-0.12, 0.02, at) + smoothstep(0.84, 0.95, at);
-    flown.current += dt * (16 + 150 * rush) * (journey.reducedMotion ? 0.08 : 1);
-    rocks.forEach((r, i) => {
-      const ahead = DEEP - ((r.z + flown.current) % DEEP);
-      dummy.position.set(r.x, WINDOW.middle + r.y, -NEAREST - r.s * 1.6 - ahead);
-      dummy.rotation.set(r.turn[0] + flown.current * r.spin * 0.05, r.turn[1] + flown.current * r.spin * 0.03, 0);
-      // Out of nothing at the far end, never popping up.
-      const s = r.s * show * smoothstep(DEEP, DEEP * 0.75, ahead);
-      dummy.scale.set(s, s * r.flat, s);
-      dummy.updateMatrix();
-      ref.current.setMatrixAt(i, dummy.matrix);
-    });
-    ref.current.instanceMatrix.needsUpdate = true;
-  });
-
-  return (
-    <instancedMesh ref={ref} args={[geometry, undefined, count]}>
-      <meshStandardMaterial color={color} roughness={0.95} />
-    </instancedMesh>
-  );
-}
-
-const boulder = (r: number) => 0.6 + Math.pow(r, 4) * 11;
-const pebble = (r: number) => 0.15 + r * 0.5;
 
 export function RingedWorld() {
   const planet = useRef<THREE.Group>(null!);
@@ -136,19 +90,10 @@ export function RingedWorld() {
     <>
       <Clouds />
       <group ref={planet}>
-        <Planet
-          position={[0, 0, 0]}
-          radius={150}
-          colors={['#5b4632', '#c79a6b', '#f3dfbd']}
-          air="#e8b98a"
-          ring={{ color: '#d9c3a1', inner: 1.35, outer: 2.35 }}
-          tilt={[0.42, 0, -0.32]}
-          seed={3}
-        />
-        <Planet position={[390, 80, 130]} radius={13} colors={['#3d4250', '#7f8798', '#c9cfdb']} surface="rock" seed={8} />
+        <PaintedPlanet radius={150} />
+        <PaintedMoon position={[390, 80, 130]} radius={13} />
       </group>
-      <Belt count={200} seed={12} color="#6d635b" size={boulder} spread={170} />
-      <Belt count={600} seed={5} color="#80756b" size={pebble} spread={190} />
+      <Belt />
     </>
   );
 }

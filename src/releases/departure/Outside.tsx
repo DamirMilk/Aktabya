@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import * as THREE from 'three';
 import { atmosphereGLSL, useShader } from '../../kit';
+import { unfilmedGLSL } from './paint';
 
 /**
  * What is outside the window, drawn into the sky (always infinitely far, like `Sky`): paintings
@@ -76,12 +77,6 @@ vec3 toSpace(vec3 d){
   return vec3(d.x, c * d.y - s * d.z, s * d.y + c * d.z);
 }
 
-// The light that the compositor's film curve turns back into this colour, so a painting comes out as painted.
-vec3 unfilmed(vec3 c){
-  c = min(c, vec3(.97));
-  vec3 a = 2.51 - 2.43 * c, b = .03 - .59 * c;
-  return (sqrt(b * b + .56 * a * c) - b) / (2. * a);
-}
 
 // A painting pushed along its map's flow, \`reach\` of its width over \`period\` seconds, and by \`push\`.
 vec3 flowing(sampler2D picture, sampler2D map, vec2 uv, float reach, float period, float blur, vec2 push){
@@ -140,6 +135,7 @@ export function Outside() {
         varying vec3 vDir;
         uniform float uSpeed, uFlow;
         ${atmosphereGLSL}
+        ${unfilmedGLSL}
         ${paintingsGLSL}
         const vec3 STAR = vec3(.8, .88, 1.);
 

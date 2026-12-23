@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
 import { Birds, fbm, Mist, Pines, Rocks, useSpots, Within } from '../../../kit';
+import { toCamera } from '../corridor';
 import { height, river } from '../terrain';
 import { blocks, close, PINE, STONE } from './common';
 
-/** Stops 1 and 2: the river bend at dawn, the lantern boat. The boat itself is in Scene (see Zone). */
+/** The end of Arrival and Lantern: the river bend at dawn, the lantern boat. The boat itself is in Scene (see Zone). */
 export default function River() {
   const trees = useSpots(2600, 11, (rand) => {
     const x = (rand() - 0.5) * 330;
@@ -11,9 +12,9 @@ export default function River() {
     const y = height(x, z);
     const open = fbm(x * 0.03 + 40, z * 0.03) < -0.08;
     if (y < 1.4 || open || Math.abs(x - river(z)) < 15) return null;
-    // Keep the flight path free.
-    if (z > 20 && Math.abs(x - 4) < 16) return null;
-    return { position: [x, y - 0.4, z], scale: 7 + rand() * rand() * 15, rotation: [(rand() - 0.5) * 0.08, rand() * 6.28, (rand() - 0.5) * 0.08] };
+    const size = 7 + rand() * rand() * 15;
+    if (toCamera(x, z) < 6 + size * 0.25) return null;
+    return { position: [x, y - 0.4, z], scale: size, rotation: [(rand() - 0.5) * 0.08, rand() * 6.28, (rand() - 0.5) * 0.08] };
   });
 
   const stones = useSpots(90, 5, (rand) => {

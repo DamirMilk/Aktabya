@@ -717,6 +717,44 @@ html:has(.start) {
   }
 }
 
+/* A phone: the buttons get a row of their own under the band's name. */
+@media (max-width: 36rem) {
+  .header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+    padding-block: 1.25rem;
+  }
+
+  .brand {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-right: 0;
+  }
+
+  .band {
+    flex: none;
+  }
+
+  .header nav {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 0.75rem;
+    font-size: 0.8125rem;
+  }
+
+  .header nav > * {
+    padding-block: 0.5rem;
+  }
+
+  /* Its first words are .wide. */
+  .header nav > *::first-letter {
+    text-transform: uppercase;
+  }
+}
+
 @media (max-height: 34rem) {
   .tagline {
     display: none;

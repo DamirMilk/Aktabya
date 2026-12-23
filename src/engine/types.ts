@@ -111,6 +111,13 @@ export interface Song {
   view?: View;
   /** Places the camera passes on its way here from the stop before. */
   via?: View[];
+  /**
+   * How far along the way from the subject before (0) to this one (1) this song starts, 0.05 to 0.95.
+   * Leave it out: it is placed so that both subjects come in the middle of their songs. Set it where
+   * the song before should have more of the way, because it is much longer or should end in sight of
+   * this subject.
+   */
+  startsAt?: number;
   /** Light and air at this song, where they differ from the album's. Blends with the stops around it as the camera moves. */
   atmosphere?: AtmosphereChange;
   /** Colour of the text at this song, where the album's would not read: light ink for a dark place. */

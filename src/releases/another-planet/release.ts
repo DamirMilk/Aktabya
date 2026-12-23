@@ -3,9 +3,9 @@ import { defineRelease } from '../../engine/types';
 // Placeholder. Replace the texts, keep or change the world. Songs are in songs/.
 export default defineRelease({
   title: 'Another Planet',
-  type: 'lp',
+  type: 'ep',
   date: '2025-10-10',
-  tagline: 'The first album. Nobody told us the air was fine.',
+  tagline: "Four songs from an album that isn't out yet. Year 2350, still arguing.",
   links: [{ label: 'Spotify' }, { label: 'Bandcamp' }, { label: 'Vinyl' }],
 
   ink: '#fff1e2',
@@ -27,7 +27,7 @@ export default defineRelease({
     { position: [4, 5.5, 8], target: [-12, 12, -90], fov: 50 },
   ],
   leave: [
-    { position: [-4, 8, -42], target: [-34, 24, -190], fov: 46 },
+    { position: [-14, 24, -262], target: [-90, 44, -420], fov: 50 },
   ],
 
   sound: { ambience: 'storm' },

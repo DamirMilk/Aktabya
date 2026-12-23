@@ -28,7 +28,8 @@ export function Timeline({ stops, active, song, visible }: { stops: Stop[]; acti
   }, []);
 
   const songCount = stops.reduce((n, s) => n + s.songs.length, 0);
-  if (stops.length < 2 && songCount < 2) return <div ref={head} hidden />;
+  // One song is enough to seek in. Only a lone world without songs has nothing to show.
+  if (stops.length < 2 && songCount === 0) return <div ref={head} hidden />;
 
   // Songs as wide as they are long; the playhead goes through each in step with its time.
   const at = (i: number, j: number | null = null) => (i < stops.length ? journey.bar(journey.centreOf(i, j)) * 100 : 100);

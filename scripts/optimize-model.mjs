@@ -1,10 +1,14 @@
-// npm run optimize-model -- <source.glb> <name> [--tris 6000] [--texture-size 2048] [--no-textures] [--for-meshy]
+// npm run optimize-model -- <source.glb> <name> [--tris 6000] [--texture-size 2048] [--no-textures] [--clip <name>] [--colour-only] [--for-meshy]
 //
 // Makes a downloaded model (Meshy or anything else) fit for the site and writes it to
 // public/models/<name>.glb: merges duplicates, cuts triangles down to --tris if it is over,
 // converts textures to webp no larger than --texture-size (default 2048), or drops them with
 // --no-textures, then compresses. Fails when the result is over budget, so nothing heavy gets
 // committed by accident.
+//
+// A rigged model keeps its skeleton. --clip keeps one of its animations and drops the others;
+// --colour-only keeps the colour texture and drops the normal and metal/rough ones, for painted things
+// that do not use them.
 //
 // --for-meshy: only reduce the shape, and write it uncompressed and without textures to
 // assets-src/<name>.upload.glb, for Meshy to texture (create_upload, then texture_model with
@@ -13,7 +17,7 @@ import { mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { Logger, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { dedup, meshopt, prune, simplify, textureCompress, weld } from '@gltf-transform/functions';
+import { dedup, meshopt, prune, resample, simplify, textureCompress, weld } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 
@@ -26,16 +30,17 @@ const option = (name, fallback) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 ? Number(args[i + 1]) : fallback;
 };
-const valued = ['--tris', '--texture-size'];
+const valued = ['--tris', '--texture-size', '--clip'];
 const [source, name] = args.filter((a, i) => !a.startsWith('--') && !valued.includes(args[i - 1]));
 const budget = option('tris', 6000);
 const textureSize = option('texture-size', 2048);
+const clip = flag('clip') ? args[args.indexOf('--clip') + 1] : undefined;
 const forMeshy = flag('for-meshy');
 const keepTextures = !flag('no-textures') && !forMeshy;
 
 const fail = (message) => {
   console.error(message);
-  console.error('Usage: npm run optimize-model -- <source.glb> <name> [--tris 6000] [--texture-size 2048] [--no-textures] [--for-meshy]');
+  console.error('Usage: npm run optimize-model -- <source.glb> <name> [--tris 6000] [--texture-size 2048] [--no-textures] [--clip <name>] [--colour-only] [--for-meshy]');
   process.exit(1);
 };
 if (!source || !name) fail('Give the source file and a name for the result.');
@@ -59,6 +64,16 @@ doc.setLogger(new Logger(Logger.Verbosity.WARN));
 const before = triangles(doc);
 
 if (!keepTextures) for (const texture of doc.getRoot().listTextures()) texture.dispose();
+
+if (clip) {
+  const clips = doc.getRoot().listAnimations();
+  if (!clips.some((a) => a.getName() === clip)) fail(`No clip called "${clip}". It has: ${clips.map((a) => a.getName()).join(', ') || 'none'}.`);
+  for (const a of clips) if (a.getName() !== clip) a.dispose();
+  await doc.transform(resample());
+}
+if (flag('colour-only')) {
+  for (const m of doc.getRoot().listMaterials()) m.setNormalTexture(null).setMetallicRoughnessTexture(null).setOcclusionTexture(null);
+}
 
 await doc.transform(dedup(), weld(), prune());
 const welded = triangles(doc);

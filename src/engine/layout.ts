@@ -110,7 +110,7 @@ function creep(view: View): View {
 interface Path {
   arrive: View[];
   leave: View[];
-  songs: { view: View; via?: View[] }[];
+  songs: { view: View; via?: View[]; startsAt?: number }[];
   out?: { via?: View[]; view: View };
 }
 
@@ -143,11 +143,12 @@ const lengthOf = (points: View[]) => points.slice(1).reduce((sum, p, k) => sum +
  * when the way before it and the way after it are equally long. Moving a checkpoint shifts way from
  * one song to the next; each one is moved in turn until they settle. A checkpoint keeps to 15-85% of
  * its stretch (never on top of a subject); the last one, the end of the last song's glide, may go up
- * to the way out.
+ * to the way out. `fixed` holds the ones a song places itself (`Song.startsAt`, a share of its
+ * stretch); the others settle around them.
  */
-export function checkpointsOf(legs: number[]): number[] {
+export function checkpointsOf(legs: number[], fixed: (number | undefined)[] = []): number[] {
   const n = legs.length - 1; // Songs; leg n runs from the last subject to the way out.
-  const p = legs.map((l, k) => l * (k === n ? 0.5 : 0.5));
+  const p = legs.map((l, k) => l * Math.min(0.95, Math.max(0.05, fixed[k] ?? 0.5)));
   const range = (k: number): [number, number] => [legs[k] * 0.15, legs[k] * (k === n ? 1 : 0.85)];
   const off = (j: number, q: number[]) => {
     const before = legs[j] - q[j];
@@ -157,6 +158,7 @@ export function checkpointsOf(legs: number[]): number[] {
   const cost = (k: number, q: number[]) => (k > 0 ? off(k - 1, q) ** 2 : 0) + (k < n ? off(k, q) ** 2 : 0);
   for (let sweep = 0; sweep < 40; sweep++) {
     for (let k = 0; k <= n; k++) {
+      if (fixed[k] !== undefined) continue;
       let [lo, hi] = range(k);
       for (let i = 0; i < 40; i++) {
         const a = lo + (hi - lo) * 0.382;
@@ -182,7 +184,7 @@ export function checkpointsOf(legs: number[]): number[] {
  * next checkpoint; after the last song it passes the last subject and ends on the way out (`out`).
  * The subjects' views stay on the way as points passed, so the camera looks where they look there.
  */
-export function centred<S extends { view: View; via?: View[] }, P extends { arrive: View[]; leave: View[]; songs: S[] }>(
+export function centred<S extends { view: View; via?: View[]; startsAt?: number }, P extends { arrive: View[]; leave: View[]; songs: S[] }>(
   path: P,
 ): P & { out?: { via: View[]; view: View } } {
   const { arrive, songs, leave } = path;
@@ -191,7 +193,10 @@ export function centred<S extends { view: View; via?: View[] }, P extends { arri
     ...songs.map((s, j) => [j === 0 ? arrive[arrive.length - 1] : songs[j - 1].view, ...(s.via ?? []), s.view]),
     [songs[songs.length - 1].view, leave[0]],
   ];
-  const at = checkpointsOf(ways.map(lengthOf));
+  const at = checkpointsOf(
+    ways.map(lengthOf),
+    songs.map((s) => s.startsAt),
+  );
   const legs = ways.map((way, k) => along(way, at[k]));
   const n = songs.length;
   return {

@@ -213,6 +213,13 @@ test('uneven stretches: checkpoints move so every subject stays near the middle 
   p.forEach((x, k) => assert.ok(x >= legs[k] * 0.15 - 1e-9, `checkpoint ${k} keeps off the subject before`));
 });
 
+test('a song that says where it starts gets that place, and the others settle around it', () => {
+  const songs = album.songs.map((s, k) => (k === 1 ? { ...s, startsAt: 0.8 } : s));
+  const z = centred({ ...album, songs }).songs.map((s) => s.view.position[2]);
+  assert.ok(Math.abs(z[1] + 80) < 1e-6, `starts 80% of the way from the subject at 0 to the one at -100, not at ${z[1]}`);
+  assert.ok(z[0] > z[1] && z[1] > z[2], 'still in order');
+});
+
 test('the place along the songs: k at song k, running to k + 1 over its glide, negative before the first', () => {
   const l = layoutOf({ songs: [{}, {}, {}] });
   for (const [first, last] of [[true, true], [false, false]] as const) {

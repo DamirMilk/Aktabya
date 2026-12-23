@@ -75,6 +75,9 @@ Per world, in screens of scroll, times `pace`: album title 1.25, then for each s
 
 A song's `view` is where its **subject** is seen best (the open grave, the mill, the chapel window), not where the song starts. The engine (`centred` in `layout.ts`) puts each song's checkpoint (where its title shows and its glide begins) on the way from the subject before it, so the camera passes each subject in the middle of its song and always looks ahead along the way. Place `view`s at the subjects, `via`s only where the straight flight between them would cut through something; the checkpoints follow.
 
+- **How fast a song flies** is its way divided by its length: a `view` close to the ones around it makes a long song stand still. Arrival (3:31) once covered 20 m, 0.09 m/s, and Damir asked for travel (2026-12-23); it now starts 500 m up the river from the lantern boat and flies 409 m at 1.9 m/s. Aim for 1-3 m/s with the real length. The 40-second placeholders fly at 3-12 m/s and slow down by themselves when their mp3 comes.
+- **`startsAt`** (0.05 to 0.95): how far along the way from the subject before to its own a song starts, when the automatic balance is wrong. The balance ignores lengths, so a short song next to a long one can take half of a long stretch: without `startsAt: 0.75` Lantern (0:40) took 420 m and Arrival ended before the lantern was in sight.
+
 
 `npm run dev`, open the song (`/#album/song`), press F to fly (WASD, Q/E, Shift, drag), K copies `{ position, target, fov: 55 }` to the clipboard. Paste as the song's `view`, or into `arrive`/`leave`.
 

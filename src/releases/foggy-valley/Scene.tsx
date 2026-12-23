@@ -15,10 +15,12 @@ import Mill from './zones/Mill';
 import Ridge from './zones/Ridge';
 import River from './zones/River';
 import Tarn from './zones/Tarn';
+import Upriver from './zones/Upriver';
 import Woods from './zones/Woods';
 
-/** One zone per stop, in the order of the album. Reach is at least twice what the fog lets you see, no more: a zone stays 150 m longer, and everything in it is drawn. */
+/** The way in, then one zone per stop, in the order of the album. Reach is at least twice what the fog lets you see, no more: a zone stays 150 m longer, and everything in it is drawn. */
 const PLACES = [
+  { center: [0, 400], reach: 500, Place: Upriver },
   { center: [0, -100], reach: 450, Place: River },
   { center: [14, -262], reach: 400, Place: Bridge },
   { center: [30, -586], reach: 400, Place: Mill },
@@ -40,7 +42,7 @@ const WATER = { deep: '#1c2625', shallow: '#39463f', bed: height };
 const SQUARES = (() => {
   const out: { x: number; z: number; far: boolean; coarse: boolean }[] = [];
   for (let x = -2; x <= 6; x++) {
-    for (let z = -7; z <= 0; z++) {
+    for (let z = -7; z <= 1; z++) {
       const distance = toCamera((x + 0.5) * CHUNK, (z + 0.5) * CHUNK, CHUNK / 2);
       const far = x >= 3 && z <= -5;
       if (distance < 260 || far) out.push({ x, z, far, coarse: distance > 40 });
@@ -51,6 +53,8 @@ const SQUARES = (() => {
 
 /** The river, in lengths that meet end to end, to where it bends away into the fog. */
 const REACHES: { center: [number, number]; area: [number, number] }[] = [
+  { center: [0, 800], area: [110, 400] },
+  { center: [0, 400], area: [110, 400] },
   { center: [0, 0], area: [110, 400] },
   { center: [0, -400], area: [110, 400] },
   { center: [0, -800], area: [110, 400] },
@@ -81,7 +85,7 @@ function Trees({ x: cx, z: cz }: { x: number; z: number }) {
     const size = 7 + rand() * rand() * 15;
     const chance = rand();
     const turn = rand() * 6.28;
-    if (z > -360 && Math.abs(x) < 165) return null; // River() has its own.
+    if (z > -360 && Math.abs(x) < 165) return null; // River() and Upriver() have their own.
     if (chance > forest(x, z) || toCamera(x, z) < 6 + size * 0.25) return null;
     return { position: [x, height(x, z) - 0.4, z], scale: size, rotation: [(rand() - 0.5) * 0.08, turn, (rand() - 0.5) * 0.08] };
   });

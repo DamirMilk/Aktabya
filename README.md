@@ -69,7 +69,7 @@ Band name, intro text, social links and the order (newest or oldest first) are i
 
 ### Camera
 
-The camera flies along `arrive` (in `release.ts`), then past every song's `view`, through the song's `via` points if it has any, and out along `leave`. The engine spaces it all out over the scroll; adding a song makes the world longer and leaves the other stops where they were. `pace` in `release.ts` makes a whole world take more or less scrolling (1 is normal, 0.85 a little less). A song's `view` is where its subject is seen best: the camera passes it in the middle of the song, always looking ahead, and the song's title appears on the way there.
+The camera flies along `arrive` (in `release.ts`), then past every song's `view`, through the song's `via` points if it has any, and out along `leave`. The engine spaces it all out over the scroll; adding a song makes the world longer and leaves the other stops where they were. `pace` in `release.ts` makes a whole world take more or less scrolling (1 is normal, 0.85 a little less). A song's `view` is where its subject is seen best: the camera passes it in the middle of the song, always looking ahead, and the song's title appears on the way there. `startsAt` (0.05 to 0.95) moves that starting place along the way by hand.
 
 To find good positions, run `npm run dev` and:
 

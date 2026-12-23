@@ -20,7 +20,8 @@ export default defineRelease({
 
   // The way in and the way out. Run the site, press F to fly around and K to copy a view.
   arrive: [
-    { position: [4, 36, 104], target: [-14, 10, -40], fov: 48 },
+    // Far up the river: Arrival (3:31) flies from here down to the lantern boat at z -58.
+    { position: [-4, 38, 585], target: [8, 12, 440], fov: 48 },
   ],
   leave: [
     { position: [1690, 478, -2030], target: [2200, 420, -2310], fov: 56 },

@@ -1,10 +1,20 @@
 import { useMemo } from 'react';
-import { Rocks, useSpots, Water, Waterfall, WhiteWater } from '../../../kit';
+import { Rocks, useSpots, Lake, Waterfall, WhiteWater, type Flow } from '../../../kit';
 import { toCamera } from '../corridor';
 import { height, TARN } from '../terrain';
 
 /** The edge the waterfall leaves from, its height and the pool at its foot. */
 export const FALL = { lip: [944.6, 245.2, -1515] as [number, number, number], height: 78, heading: -0.5 };
+/** Where it comes down. */
+const FOOT = { x: FALL.lip[0] + Math.sin(FALL.heading) * 12.6, z: FALL.lip[2] + Math.cos(FALL.heading) * 12.6 };
+/** The water runs away from there to all sides, and calms down. */
+const spread: Flow = (x, z) => {
+  const [dx, dz] = [x - FOOT.x, z - FOOT.z];
+  const d = Math.hypot(dx, dz) + 0.5;
+  const speed = 0.8 * Math.exp(-d / 13);
+  return [(dx / d) * speed, (dz / d) * speed];
+};
+const FALLING = [{ x: FOOT.x, z: FOOT.z, r: 4.5, churn: 0.6 }];
 const POOL = { x: 930, z: -1490, level: 166.4 };
 
 /** Stop 10: the gorge. A tall fall into a black pool, wet rock, drifting spray. */
@@ -42,7 +52,7 @@ export default function Gorge() {
     <>
       <Waterfall position={FALL.lip} height={FALL.height} width={8} heading={FALL.heading} reach={14} />
       <WhiteWater path={stream} width={5} speed={1.6} />
-      <Water deep="#0d1413" shallow="#26302d" level={POOL.level} waves={0.25} center={[POOL.x, POOL.z]} area={[70, 70]} bed={height} />
+      <Lake deep="#0d1413" shallow="#26302d" level={POOL.level} wind={1} center={[POOL.x, POOL.z]} area={[70, 70]} bed={height} flow={spread} obstacles={FALLING} />
       <Rocks spots={boulders} color="#2b302e" seed={12} />
     </>
   );

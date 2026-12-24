@@ -1,12 +1,17 @@
 // Reads a song's strikes from a Standard MIDI File (`songs/<NN-slug>.drums.mid`, exported from the DAW
-// the song was bounced from): its drum notes (General MIDI kicks and cymbals), each moment in seconds,
+// the song was bounced from): its drum notes (General MIDI kicks, snares, crashes and rides), each moment in seconds,
 // tempo changes included. This file is the only source of the world's
 // rhythm: `npm run music` puts its strikes in the song's envelope. Pure, no `node:` imports.
 
 /** General MIDI drum notes: kick drums... */
 export const KICK_NOTES = [35, 36];
-/** ...and cymbals: hi-hats (closed, pedal, open), crash, ride, ride bell, china, splash. */
-export const CYMBAL_NOTES = [42, 44, 46, 49, 51, 52, 53, 55, 57, 59];
+/** ...snares (acoustic, electric)... */
+export const SNARE_NOTES = [38, 40];
+/** ...crashes... */
+export const CRASH_NOTES = [49, 57];
+/** ...and rides (ride, bell, ride 2). Hi-hats, china and splash move nothing. */
+export const RIDE_NOTES = [51, 53, 59];
+const KINDS = ['kicks', 'snares', 'crashes', 'rides'];
 /** Two hits of the same kind closer than this (seconds) are one (layered notes in the DAW). */
 export const SAME_HIT = 0.005;
 
@@ -24,13 +29,13 @@ export function tempoOf(bytes) {
  * its first note at `firstNote` seconds into the song. Lengths stretch with it. Either may be left out.
  */
 export function placeDrums(drums, fileBpm, { bpm, firstNote } = {}) {
-  const all = [...drums.kicks, ...drums.cymbals].map(([t]) => t);
+  const all = KINDS.flatMap((kind) => drums[kind] ?? []).map(([t]) => t);
   if (!all.length) return drums;
   const first = Math.min(...all);
   const ratio = bpm ? fileBpm / bpm : 1;
   const start = firstNote ?? first * ratio;
   const move = ([t, s, l]) => [Math.round((start + (t - first) * ratio) * 1000) / 1000, s, Math.round(l * ratio * 1000) / 1000];
-  return { ...drums, kicks: drums.kicks.map(move), cymbals: drums.cymbals.map(move) };
+  return { ...drums, ...Object.fromEntries(KINDS.map((kind) => [kind, (drums[kind] ?? []).map(move)])) };
 }
 
 /**
@@ -145,7 +150,7 @@ function timeOf(division, tempos) {
 }
 
 /**
- * The kicks and cymbals of a drum part, each [seconds, strength 0-1 from velocity, length in seconds],
+ * The kicks, snares, crashes and rides of a drum part, each [seconds, strength 0-1 from velocity, length in seconds],
  * in time order, plus how many notes of each number there were (for the printout: other drums are not
  * used yet). The length is the note's own, as drawn in the DAW: how long the world takes to settle.
  */
@@ -165,5 +170,5 @@ export function drumsOf(notes) {
   };
   const counts = {};
   for (const n of notes) counts[n.note] = (counts[n.note] ?? 0) + 1;
-  return { kicks: pick(KICK_NOTES), cymbals: pick(CYMBAL_NOTES), counts };
+  return { kicks: pick(KICK_NOTES), snares: pick(SNARE_NOTES), crashes: pick(CRASH_NOTES), rides: pick(RIDE_NOTES), counts };
 }

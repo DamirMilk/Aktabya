@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { atmosphereGLSL } from '../engine/atmosphere';
+import { atmosphereGLSL, musicGLSL, surgeGLSL } from '../engine/atmosphere';
 import type { Height } from './Terrain';
 import { useBuiltGeometry } from './buildQueue';
 import { useShader } from './useShader';
@@ -13,31 +13,13 @@ interface Props {
   /** Finest part of the surface, put it where the camera is. */
   center?: [x: number, z: number];
   size?: number;
-  /** An even sheet of this width and depth around `center`, for a river or a lake, instead of a sea to the horizon. */
-  area?: [width: number, depth: number];
   /** The ground under the water. Give it to get clear shallows and foam along the shore. */
   bed?: Height;
 }
 
-/** Metres between two points of an `area`. */
-const CELL = 2;
-
-/** Water that reflects the sky and the sun of the release. */
-export function Water({ deep, shallow = deep, level = 0, waves = 0.5, center = [0, 0], size = 3000, area, bed }: Props) {
+/** A sea to the horizon that reflects the sky and the sun of the release. For a lake or a river there is `Lake`. */
+export function Water({ deep, shallow = deep, level = 0, waves = 0.5, center = [0, 0], size = 3000, bed }: Props) {
   const geometry = useBuiltGeometry(function* () {
-    if (area) {
-      const g = new THREE.PlaneGeometry(area[0], area[1], Math.ceil(area[0] / CELL), Math.ceil(area[1] / CELL));
-      g.rotateX(-Math.PI / 2);
-      g.translate(center[0], level, center[1]);
-      const pos = g.attributes.position;
-      const depth = new Float32Array(pos.count).fill(50);
-      for (let i = 0; bed && i < pos.count; i++) {
-        depth[i] = level - bed(pos.getX(i), pos.getZ(i));
-        if (i % 200 === 0) yield;
-      }
-      g.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
-      return g;
-    }
     const n = bed ? 300 : 120;
     const g = new THREE.PlaneGeometry(2, 2, n, n);
     g.rotateX(-Math.PI / 2);
@@ -56,7 +38,7 @@ export function Water({ deep, shallow = deep, level = 0, waves = 0.5, center = [
     g.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
     g.computeBoundingSphere();
     return g;
-  }, [bed, level, size, center[0], center[1], area?.[0], area?.[1]]);
+  }, [bed, level, size, center[0], center[1]]);
 
   const material = useShader(
     () => ({
@@ -70,10 +52,12 @@ export function Water({ deep, shallow = deep, level = 0, waves = 0.5, center = [
         attribute float depth;
         varying vec3 vWorld; varying float vDepth;
         uniform float uWaves, uTime;
+        ${musicGLSL}
+        ${surgeGLSL}
         void main(){
           vec4 w = modelMatrix * vec4(position, 1.);
           float swell = sin(w.x * .045 + w.z * .07 + uTime * .7) + .6 * sin(w.x * -.09 + w.z * .05 + uTime * .95);
-          w.y += swell * .22 * uWaves * smoothstep(.2, 4., depth);
+          w.y += swell * .22 * uWaves * smoothstep(.2, 4., depth) + surge(w.xz).x * smoothstep(0., 1.5, depth);
           vWorld = w.xyz; vDepth = depth;
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
@@ -81,34 +65,12 @@ export function Water({ deep, shallow = deep, level = 0, waves = 0.5, center = [
         varying vec3 vWorld; varying float vDepth;
         uniform vec3 uDeep, uShallow; uniform float uWaves;
         ${atmosphereGLSL}
+        ${surgeGLSL}
         float ripples(vec2 p){
           float t = uTime;
           return vnoise(vec3(p * .22 + vec2(t * .12, t * .05), t * .12)) * 1.6
                + vnoise(vec3(p * .75 - vec2(t * .2, t * .31), t * .3)) * .6
                + vnoise(vec3(p * 2.6 + vec2(t * .5, -t * .4), t * .6)) * .2;
-        }
-        // Rings that spread from where the song's kicks land (uKickAge, ringingAt in engine/music.ts):
-        // each kick in a few cells of a 24 m grid, other cells for every kick. The slope of the water.
-        vec2 rings(vec2 p){
-          vec2 slope = vec2(0.);
-          vec2 cell0 = floor(p / 24. - .5);
-          for (int k = 0; k < 4; k++) {
-            float age = uKickAges[k];
-            float s = uKickStrengths[k];
-            if (age > 1.5 || s <= 0.) continue;
-            float front = .8 + age * 7.;
-            for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) {
-              vec2 cell = cell0 + vec2(i, j);
-              float id = uKickIds[k];
-              if (hash13(vec3(cell, id)) > .5) continue;
-              vec2 jitter = vec2(hash13(vec3(cell, id + 101.)), hash13(vec3(cell, id + 211.))) - .5;
-              vec2 d = p - (cell + .5 + jitter * .33) * 24.;
-              float r = length(d) + 1e-3;
-              float x = r - front;
-              slope += d / r * cos(x * 2.4) * exp(-x * x / 1.4) * exp(-age * 2.) * min(1., age / .01) * smoothstep(11., 5., r) * s;
-            }
-          }
-          return slope;
         }
         void main(){
           vec3 ray = vWorld - cameraPosition;
@@ -118,10 +80,13 @@ export function Water({ deep, shallow = deep, level = 0, waves = 0.5, center = [
           float detail = (.15 + uWaves) * mix(1., .22, smoothstep(10., 400., dist));
           float e = .12 + dist * .004;
           float h = ripples(vWorld.xz);
-          vec2 ring = uKickAges[0] < 1.5 ? rings(vWorld.xz) * .35 * mix(1., .3, smoothstep(30., 200., dist)) : vec2(0.);
+          // The wave of the song's ride; it dies on the shore, and roughens the water it lifts.
+          vec3 wave = surge(vWorld.xz) * smoothstep(0., 1.5, vDepth);
+          vec2 lean = wave.yz * mix(1., .5, smoothstep(60., 300., dist));
+          detail *= 1. + max(wave.x, 0.);
           vec3 n = normalize(vec3(
-            (h - ripples(vWorld.xz + vec2(e, 0.))) / e * detail * .28 - ring.x, 1.,
-            (h - ripples(vWorld.xz + vec2(0., e))) / e * detail * .28 - ring.y));
+            (h - ripples(vWorld.xz + vec2(e, 0.))) / e * detail * .28 - lean.x, 1.,
+            (h - ripples(vWorld.xz + vec2(0., e))) / e * detail * .28 - lean.y));
           vec3 r = reflect(-v, n); r.y = abs(r.y);
           float fresnel = .02 + .98 * pow(1. - max(dot(n, v), 0.), 5.);
           float clear = exp(-max(vDepth, 0.) * .32);

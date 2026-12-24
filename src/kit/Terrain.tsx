@@ -1,8 +1,12 @@
-import { useEffect, useMemo } from 'react';
+import { useContext, useEffect, useMemo, useRef, type ReactNode, type Ref } from 'react';
 import * as THREE from 'three';
 import { atmosphereFor } from '../engine/atmosphere';
 import { useBuiltGeometry } from './buildQueue';
-import { buildChunk } from './chunk';
+import { buildChunk, CHUNK, toChunk } from './chunk';
+import { journey } from '../engine/journey';
+import { useWorldFrame } from '../engine/World';
+import { WorldContext } from '../engine/worldContext';
+import { useWanted, Zone } from './Zone';
 
 export type Height = (x: number, z: number) => number;
 
@@ -81,24 +85,69 @@ interface ChunkProps extends Ground {
   chunk: [x: number, z: number];
   /** Half the detail, for ground that is only ever seen from far off. */
   coarse?: boolean;
+  /** A few points only: the stand-in of a TerrainSquare. */
+  rough?: boolean;
+  /** Shown at once when it is ready, not out of the fog. */
+  steady?: boolean;
+  ref?: Ref<THREE.Mesh>;
 }
 
 /**
  * One 400 x 400 m square of a big world's ground. Put each one in the Zone that needs it, all with
  * the same height function and colours: their edges and light meet exactly.
  */
-export function TerrainChunk({ height, chunk, coarse = false, flat, steep, paint, grain = 0.6, bump = 0.5 }: ChunkProps) {
+export function TerrainChunk({ height, chunk, coarse = false, rough = false, steady = false, ref, flat, steep, paint, grain = 0.6, bump = 0.5 }: ChunkProps) {
+  const { index: world } = useContext(WorldContext)!;
+  // Nearest first to where the camera is going, rough before fine, and this world before its neighbours.
+  const rank = () => {
+    const [x, , z] = journey.eyes(world).at(-1)!;
+    const away = toChunk(chunk, x, z);
+    return (rough ? away * 0.2 : away + 50) + (world === journey.route.active ? 0 : 1000);
+  };
   const geometry = useBuiltGeometry(function* () {
-    const { position, normal, index, row } = yield* buildChunk(height, chunk, coarse);
+    const { position, normal, index, row } = yield* buildChunk(height, chunk, rough ? 4 : coarse ? 2 : 1);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(position, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
     g.setIndex(new THREE.BufferAttribute(index, 1));
     yield* colour(g, row, { flat, steep, paint });
     return g;
-  }, [height, chunk[0], chunk[1], coarse, flat, steep, paint]);
+  }, [height, chunk[0], chunk[1], coarse, rough, flat, steep, paint], rank);
   const material = useGroundMaterial(grain, bump);
-  return geometry && <mesh geometry={geometry} material={material} />;
+  material.userData.steady = steady;
+  return geometry && <mesh ref={ref} geometry={geometry} material={material} visible={!rough} />;
+}
+
+interface SquareProps extends Omit<ChunkProps, 'rough' | 'steady' | 'ref'> {
+  /** Metres from its middle within which a camera wants it built, as in Zone. */
+  reach?: number;
+  /** What stands on it: comes and goes with the fine ground. */
+  children?: ReactNode;
+}
+
+/**
+ * A TerrainChunk in its own Zone, and a rough copy of it that is made once, early, and stays: shown
+ * while the fine one is not there. So there is ground everywhere, also when the camera crosses the whole
+ * world in a second (a click on the timeline) and nothing on its way can be built in time.
+ */
+export function TerrainSquare({ reach = 600, children, ...ground }: SquareProps) {
+  const { chunk } = ground;
+  const center: [number, number] = [(chunk[0] + 0.5) * CHUNK, (chunk[1] + 0.5) * CHUNK];
+  const fine = useRef<THREE.Mesh>(null);
+  const rough = useRef<THREE.Mesh>(null);
+  const wanted = useWanted({ center, reach });
+  useWorldFrame(() => {
+    if (rough.current) rough.current.visible = !fine.current?.visible && wanted(true);
+  });
+  return (
+    <>
+      <TerrainChunk {...ground} rough ref={rough} />
+      <Zone center={center} reach={reach}>
+        <TerrainChunk {...ground} steady ref={fine} />
+        {children}
+      </Zone>
+    </>
+  );
 }
 
 function useGroundMaterial(grain: number, bump: number): THREE.Material {

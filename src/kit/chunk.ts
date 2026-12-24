@@ -4,7 +4,9 @@
 export const CHUNK = 400;
 /** Grid cells along one side of a chunk, at full detail. */
 const CELLS = 240;
-const STEP = CHUNK / CELLS;
+/** Metres between two points of the ground, at full detail. */
+export const CELL = CHUNK / CELLS;
+const STEP = CELL;
 /** How far the edge of a chunk hangs down, to cover the gap next to a coarser neighbour. */
 const SKIRT = 6;
 
@@ -16,21 +18,24 @@ export interface ChunkData {
   row: number;
 }
 
+/** Metres from a point on the map to a chunk: 0 inside it. */
+export const toChunk = ([cx, cz]: [x: number, z: number], x: number, z: number) =>
+  Math.hypot(Math.max(cx * CHUNK - x, 0, x - (cx + 1) * CHUNK), Math.max(cz * CHUNK - z, 0, z - (cz + 1) * CHUNK));
+
 /**
  * One square of ground: chunk [0, 0] runs from 0 to CHUNK in x and z, [-1, 2] from -CHUNK to 0 and
  * from 2 * CHUNK to 3 * CHUNK. All chunks take their points from one grid over the whole world, and
  * their normals from the height function instead of from their own triangles, so two neighbours
- * agree exactly along the edge they share. A coarse chunk takes every second point, at a quarter of
- * the work, and still has the full grid's light along its edges.
+ * agree exactly along the edge they share. `skip` 2 takes every second point, at a quarter of the work
+ * (4: every fourth, a sixteenth), and still has the full grid's light along its edges.
  *
  * Yields now and then, for the build queue.
  */
 export function* buildChunk(
   height: (x: number, z: number) => number,
   [cx, cz]: [x: number, z: number],
-  coarse = false,
+  skip: 1 | 2 | 4 = 1,
 ): Generator<void, ChunkData> {
-  const skip = coarse ? 2 : 1;
   const cells = CELLS / skip;
   const ground = (i: number, k: number) => height((cx * CELLS + i) * STEP, (cz * CELLS + k) * STEP);
 
@@ -52,7 +57,7 @@ export function* buildChunk(
     position[v * 3] = (cx * CELLS + i) * STEP;
     position[v * 3 + 1] = own(i, k) - drop;
     position[v * 3 + 2] = (cz * CELLS + k) * STEP;
-    const edge = coarse && (i === 0 || k === 0 || i === CELLS || k === CELLS);
+    const edge = skip > 1 && (i === 0 || k === 0 || i === CELLS || k === CELLS);
     const at = edge ? ground : own;
     const step = edge ? 1 : skip;
     const nx = at(i - step, k) - at(i + step, k);

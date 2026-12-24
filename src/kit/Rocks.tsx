@@ -67,10 +67,12 @@ interface Props {
   color: string;
   kind?: 'boulder' | 'spire';
   seed?: number;
+  /** Triangles in a boulder: 6 is about 1,000, 2 about 180 for cobbles. */
+  detail?: number;
 }
 
-export function Rocks({ spots, color, kind = 'boulder', seed = 1 }: Props) {
-  const geometry = useGeometry(() => (kind === 'spire' ? createSpire(seed) : createRock(seed, 6)), [kind, seed]);
+export function Rocks({ spots, color, kind = 'boulder', seed = 1, detail = 6 }: Props) {
+  const geometry = useGeometry(() => (kind === 'spire' ? createSpire(seed) : createRock(seed, detail)), [kind, seed, detail]);
   return (
     <Scatter spots={spots} geometry={geometry}>
       <meshStandardMaterial color={color} roughness={0.95} />

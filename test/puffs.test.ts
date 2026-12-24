@@ -1,37 +1,37 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { applyMusic, atmosphereUniforms, PUFF, puffShape } from '../src/engine/atmosphere.ts';
-import { decode, PUFFS, puffsAt, SILENT, valuesAt } from '../src/engine/music.ts';
+import { applyMusic, atmosphereUniforms } from '../src/engine/atmosphere.ts';
+import { decode, FRONT, frontEnd, frontShape, PUFFS, puffsAt, SILENT, SWAY, valuesAt } from '../src/engine/music.ts';
 
 const song = decode({
   version: 2, seconds: 30, rate: 20, energy: '', swell: '', low: '', air: '', hits: [], quakes: [],
   // Strikes at 1, 2, 3, 4 and 5 s; the one at 2 s a long note (fog back over 5 s), the rest 30 ms (0.3 s).
   kicks: [[1, 1, 0.03], [2, 0.5, 0.5], [3, 0.8, 0.03], [4, 0.6, 0.03], [5, 0.9, 0.03]],
-  cymbals: [[2.5, 1]],
+  rides: [[2.5, 1]],
 });
 
-test('each strike sets off a puff that lasts as long as its fog takes to come back', () => {
+test('each kick sends a wall of fog that lasts until it has come its way and the fog is back', () => {
   assert.deepEqual(puffsAt(song, 0.5), []);
   assert.deepEqual(puffsAt(song, 1.1).map((p) => p.id), [0]);
-  assert.deepEqual(puffsAt(song, 1.4), [], 'a 30 ms note: back in 0.3 s');
-  assert.deepEqual(puffsAt(song, 2.6).map((p) => p.id), [1], 'a cymbal is no puff');
-  const at = puffsAt(song, 5.1);
-  assert.ok(at.length <= PUFFS);
-  assert.deepEqual(at.map((p) => p.id), [5, 1], 'newest first; the long note still pushing');
-  assert.ok(Math.abs(at[0].strength - 0.9) < 1e-6, 'as strong as its velocity');
+  assert.deepEqual(puffsAt(song, 2.6).map((p) => p.id), [1, 0], 'newest first; a ride is no wall');
+  assert.equal(puffsAt(song, 1 + frontEnd(1, 0.3) - 0.01).at(-1)!.id, 0);
+  assert.ok(!puffsAt(song, 1 + frontEnd(1, 0.3) + 0.01).some((p) => p.id === 0));
+  assert.ok(puffsAt(song, 5.1).length <= PUFFS);
+  assert.ok(Math.abs(puffsAt(song, 5.1)[0].strength - 0.9) < 1e-6, 'as strong as its velocity');
 });
 
-test('a puff starts in front of the camera and stays where it started', () => {
+test('a wall starts far in front of the camera, comes at it, and keeps its way', () => {
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(100, 10, 200);
   camera.lookAt(100, 10, 0); // looking along -z
   const music = { ...valuesAt(song, 0, 1.05), index: 0 };
   applyMusic(music, { fog: 1, motion: 1 }, false, camera);
   const puff = atmosphereUniforms.uPuffs.value[0].clone();
-  assert.ok(puff.w > 0.9, 'as strong as the strike');
-  assert.ok(puff.y < 200 - PUFF.distance[0] + 1 && puff.y > 200 - PUFF.distance[1] - 1, 'in front of the camera');
-  assert.ok(Math.abs(puff.x - 100) <= PUFF.spread / 2 + 1e-9);
+  assert.ok(Math.abs(puff.w - FRONT.wall) < 1e-6, 'as dense as the strike');
+  assert.ok(Math.abs(puff.x - 100) < 1e-6 && Math.abs(puff.y - (200 - FRONT.from)) < 1e-6, 'straight ahead');
+  const heading = atmosphereUniforms.uPuffShapes.value[0].w;
+  assert.ok(Math.abs(Math.cos(heading)) < 1e-6 && Math.sin(heading) > 0.999, 'towards the camera');
   camera.lookAt(0, 10, 200); // turned away
   applyMusic({ ...valuesAt(song, 0, 1.2), index: 0 }, { fog: 1, motion: 1 }, false, camera);
   assert.equal(atmosphereUniforms.uPuffs.value[0].x, puff.x, 'it does not follow the camera');
@@ -48,12 +48,20 @@ test('no puffs without fog strength, or with reduced motion', () => {
   assert.equal(atmosphereUniforms.uPuffs.value[0].w, 0);
 });
 
-test('soft strikes stay small, the hardest clear a very large part of the valley, 80% at most', () => {
-  const soft = puffShape(76 / 127);
-  const hard = puffShape(1);
-  assert.ok(soft.radius < 35, `a soft strike reaches ${soft.radius.toFixed(0)} m`);
-  assert.ok(Math.abs(soft.thin - 0.5) < 0.05);
-  assert.equal(hard.radius, PUFF.radius[1]);
-  assert.equal(hard.thin, 0.8);
-  assert.ok(puffShape(100 / 127).radius > 2 * soft.radius, 'it grows steeply with velocity');
+test('soft kicks die on the way, the hardest hit us', () => {
+  assert.ok(frontShape(76 / 127).reach < 0.7 * FRONT.from);
+  assert.ok(frontShape(1).reach > FRONT.from);
+  assert.equal(frontShape(1).clear, FRONT.clear);
+  assert.ok(frontShape(100 / 127).wall > frontShape(50 / 127).wall);
+});
+
+test('a snare is a gust from far ahead that blows at the camera', () => {
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(10, 5, 20);
+  camera.lookAt(10, 5, -100);
+  const gust = decode({ version: 2, seconds: 30, rate: 20, energy: '', swell: '', low: '', air: '', hits: [], quakes: [], kicks: [], snares: [[1, 1]] });
+  applyMusic({ ...valuesAt(gust, 0, 1.05), index: 7 }, { fog: 1, motion: 1 }, false, camera);
+  const [x, z, bx, bz] = atmosphereUniforms.uThrowFrom.value[0].toArray();
+  assert.ok(Math.abs(x - 10) < 1e-6 && Math.abs(z - (20 - SWAY.from)) < 1e-6);
+  assert.ok(Math.abs(bx) < 1e-6 && Math.abs(bz - 1) < 1e-6);
 });

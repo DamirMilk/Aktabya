@@ -4,9 +4,11 @@
  * reads them at the song's position every frame (at what comes out of the speakers).
  *
  * The world answers the rhythm only, and at once. The strokes come from the song's drum part, exported
- * from the DAW as `<NN-slug>.drums.mid` (scripts/midi.mjs): every kick punches holes in the fog, throws
- * the trees outwards and rings the water, within ATTACK of being heard; every cymbal rings the water
- * more lightly. Each then dies away on its own.
+ * from the DAW as `<NN-slug>.drums.mid` (scripts/midi.mjs), and each drum has its own part of the world:
+ * the kick drives a wall of fog at us, the snare a gust through the trees, the crash scares the
+ * birds, the ride surges the water. All within ATTACK of being heard, each then dying away
+ * on its own. One drum, one thing: a song without snares leaves
+ * the trees alone, one without a ride the water, so one with only kicks moves only the fog.
  */
 
 /** An envelope as stored in `<NN-slug>.music.json`. */
@@ -21,10 +23,21 @@ export interface MusicFile {
   hits: number[];
   quakes: [number, number][];
   /** Every stroke of the kick drum: [seconds, strength 0-1 (velocity), length of its MIDI note in seconds]. */
-  kicks: ([number, number] | [number, number, number])[];
-  /** Every stroke of a cymbal or hi-hat: [seconds, strength 0-1]. */
-  cymbals?: [number, number][];
+  kicks: Hit[];
+  /** The same for the snare... */
+  snares?: Hit[];
+  /** ...the crash... */
+  crashes?: Hit[];
+  /** ...and the ride's. */
+  rides?: Hit[];
 }
+type Hit = [number, number] | [number, number, number];
+
+/** What was struck. */
+export const RIDE = 0;
+export const KICK = 1;
+export const SNARE = 2;
+export const CRASH = 3;
 
 export interface Envelope {
   seconds: number;
@@ -41,14 +54,18 @@ export interface Envelope {
   hits: number[];
   /** Sudden strong sub-bass: [seconds, strength 0-1]. */
   quakes: [number, number][];
-  /** Every stroke, kicks and cymbals together, in time order. */
+  /** Every stroke of every drum together, in time order. */
   strokeTimes: Float64Array;
   /** Its strength, 0 to 1. */
   strokeStrengths: Float32Array;
-  /** 1 for a kick, 0 for a cymbal. */
-  strokeKick: Uint8Array;
-  /** How long the world takes to settle after it, in seconds: its MIDI note's length times FOG_LENGTH. */
+  /** RIDE, KICK, SNARE or CRASH. */
+  strokeKind: Uint8Array;
+  /** 1 for those that scare the birds: the crashes, but not while the birds are still fleeing the last one. */
+  strokeScares: Uint8Array;
+  /** Seconds until the fog is back after it (a kick), or the birds are (a crash). */
   strokeSettle: Float32Array;
+  /** Its MIDI note's length, seconds (0 when not known). */
+  strokeLength: Float32Array;
 }
 
 export type Curve = 'energy' | 'swell' | 'low' | 'air';
@@ -57,14 +74,14 @@ export type Curve = 'energy' | 'swell' | 'low' | 'air';
 export interface Stroke {
   /** Seconds since it was heard. */
   age: number;
-  /** As hard as it moves things: a kick its strength, a cymbal CYMBAL_WEIGHT of it. */
+  /** As hard as it moves things. */
   strength: number;
-  /** Its number in the song, so each rings in other places. */
+  /** Its number in the song, so each surges in other places. */
   id: number;
-  /** A kick (the trees answer only kicks), or a cymbal. */
-  kick: boolean;
-  /** Seconds the fog takes to flow back after it (its MIDI note's length times FOG_LENGTH). */
+  /** Seconds the fog takes to flow back after it, or the birds to come back. */
   settle: number;
+  /** Its MIDI note's length, seconds: how long it can hold the trees (`SWAY.hold`). */
+  length: number;
 }
 
 /** What the world hears this frame. All 0 (and nothing moving) when no song of world `index` is heard. */
@@ -84,8 +101,14 @@ export interface MusicValues {
   fog: number;
   /** Where the holes are (0: they stay in place, growing and shrinking). */
   fogSeed: number;
-  /** The latest strokes, newest first, for the trees and the water. */
-  kicks: Stroke[];
+  /** The latest strokes that still throw the trees, newest first. */
+  throws: Stroke[];
+  /** The latest whose waves are still on the water. */
+  surges: Stroke[];
+  /** The latest crashes the birds are not back from yet. */
+  scares: Stroke[];
+  /** The latest crashes, every one, whose blow still knocks the birds about. */
+  blasts: Stroke[];
   /** The latest kicks whose push on the fog has not settled yet, newest first: each a puff in the fog. */
   puffs: Stroke[];
 }
@@ -107,7 +130,10 @@ export const SILENT: MusicValues = {
   sway: 0,
   fog: 0,
   fogSeed: 0,
-  kicks: [],
+  throws: [],
+  surges: [],
+  scares: [],
+  blasts: [],
   puffs: [],
 };
 
@@ -125,16 +151,45 @@ export const GATE_SECONDS = 0.5;
 
 /** Seconds from a stroke being heard to its full effect: at once (a frame is 16 ms). */
 export const ATTACK = 0.01;
-/** How hard a cymbal rings the water, against a kick of the same strength. */
-export const CYMBAL_WEIGHT = 0.4;
+
+/** How the trees answer a stroke. */
+export interface Sway {
+  /** How far the top of a tree is thrown at strength 1, as a share of its height. */
+  bend: number;
+  /** What a stroke's strength is raised to: 1 even, above 1 soft notes do less. */
+  curve: number;
+  /** Seconds to its full throw. */
+  attack: number;
+  /** The tree's own swings per second. */
+  hz: number;
+  /** How fast they die away: 0 never, 1 no swing back. */
+  damping: number;
+  /** How long the stroke holds the tree leaning, as a share of its MIDI note's length. 0: it only strikes. */
+  hold: number;
+  /** How far it leans while held, as a share of the throw. */
+  lean: number;
+  /**
+   * How much every tree goes its own way after the strike, 0 (all alike) to 1: tall ones swing slower,
+   * each at its own speed, settling sooner or later, and drifting sideways. The strike itself stays together.
+   */
+  chaos: number;
+  /** The gust that bends them starts this far in front of the camera (metres; what is further is hit at once)... */
+  from: number;
+  /** ...and comes towards us this fast, metres a second. */
+  speed: number;
+}
 
 /**
- * A tree hit by a stroke is thrown out at once and springs back past rest, smaller each time: its own
- * frequency (Hz) and damping (0 none, 1 no swing back). Quick enough to settle before the next kick.
+ * A stroke is a gust from far in front of the camera: it bends each tree towards us as it comes by, and the
+ * tree swings back past rest, smaller each time. All but `chaos`, `from` and `speed` set by Damir in the sandbox, 2026-12-23. Try other numbers in the tree sandbox (/sandbox.html in
+ * `npm run dev`), which changes this object while it runs.
  */
-export const SWAY_HZ = 2.2;
-export const SWAY_DAMPING = 0.45;
-/** Seconds after which a stroke no longer moves the trees. */
+export const SWAY: Sway = { bend: 0.23, curve: 2.65, attack: ATTACK, hz: 0.55, damping: 0.45, hold: 0.05, lean: 1, chaos: 0.7, from: 120, speed: 110 };
+/** Metres behind the camera the gust still counts, for trees seen after turning around. */
+const GUST_PAST = 60;
+/** Seconds the gust is under way. */
+export const gustTime = (s: Sway = SWAY) => (s.from + GUST_PAST) / s.speed;
+/** Seconds after which a stroke no longer moves the trees, unless it holds them or they swing on. */
 export const SWAY_SECONDS = 1.5;
 
 /**
@@ -154,21 +209,110 @@ export const FOG_SLOWEST = 12;
 export const settleOf = (length: number | undefined) =>
   length === undefined || !(length > 0) ? FOG_SETTLE : Math.min(FOG_SLOWEST, Math.max(FOG_QUICKEST, length * FOG_LENGTH));
 
-/** How many puffs in the fog at once (the shader takes three). */
-export const PUFFS = 3;
+/**
+ * How the fog answers a kick: a wall of it starts far in front of the camera and rolls at us; behind it
+ * the air is swept clear, until the fog flows back over the kick's settling time (`settleOf`).
+ */
+export interface Front {
+  /** How far in front of the camera it starts, metres. */
+  from: number;
+  /** Metres a second it comes. */
+  speed: number;
+  /** How far a strike of strength 1 comes before it dies, metres; more than `from` and it hits us. */
+  reach: number;
+  /** How dense the wall is at strength 1: 0 nothing, 1 hides most of what is behind it, 3 all. */
+  wall: number;
+  /** How thick it is, metres. */
+  thick: number;
+  /** How much of the fog is gone behind it at strength 1, 0 to 1. */
+  clear: number;
+}
 
-/** Seconds a stroke's rings spread on the water. */
-export const RING_SECONDS = 1.5;
-/** How many of the latest strokes reach the shaders (the water rings the newest four). */
-export const KICK_SLOTS = 12;
+/** Tried in the sandbox, like SWAY. */
+export const FRONT: Front = { from: 110, speed: 45, reach: 170, wall: 1.2, thick: 14, clear: 0.8 };
+/** How far the softest strike comes, as a share of the hardest. */
+const FRONT_SOFT = 0.25;
+/** What a stroke's strength is raised to: soft kicks stay small, only the hardest reach us. */
+const FRONT_STEEP = 3;
+
+/** One strike's wall by its strength (velocity, 0 to 1): how far it comes, how dense it is, how clear behind it. */
+export function frontShape(strength: number, f: Front = FRONT): { reach: number; wall: number; clear: number } {
+  const k = Math.min(1, Math.max(0, strength)) ** FRONT_STEEP;
+  return { reach: f.reach * (FRONT_SOFT + (1 - FRONT_SOFT) * k), wall: f.wall * (0.3 + 0.7 * k), clear: f.clear * (0.6 + 0.4 * k) };
+}
+/** Seconds until nothing of it is left: it has come as far as it will, and the fog is back there too. */
+export const frontEnd = (strength: number, settle: number, f: Front = FRONT) => frontShape(strength, f).reach / f.speed + settle;
+
+/** How many walls of fog at once. */
+export const PUFFS = 6;
+
+/**
+ * How the water answers a stroke: one long wave that starts far in front of the camera and rolls towards
+ * it and past it, with a small one behind (`surgeGLSL` in atmosphere.ts). Never rings: those looked like
+ * pebbles in a puddle, not like a force moving a lake.
+ */
+export interface Surge {
+  /** Metres its crest rises at strength 1. */
+  height: number;
+  /** What a stroke's strength is raised to, as in Sway. */
+  curve: number;
+  /** Metres a second it travels. */
+  speed: number;
+  /** Metres from its crest to the small one behind it, for the shortest note... */
+  width: number;
+  /** ...and how many more for every second of the MIDI note: a long note is a broad, heavy swell. */
+  hold: number;
+  /** How far in front of the camera it starts, metres. */
+  from: number;
+}
+
+/** Tried in the sandbox, like SWAY. */
+export const SURGE: Surge = { height: 0.6, curve: 1.5, speed: 14, width: 13, hold: 14, from: 75 };
+/** Metres it travels past where the camera was, sinking away. */
+export const SURGE_PAST = 45;
+/** Seconds until a wave is gone. */
+export const surgeEnd = (s: Surge = SURGE) => (s.from + SURGE_PAST) / s.speed;
+/** Its width in metres for a note of `length` seconds. */
+export const surgeWidth = (length = 0, s: Surge = SURGE) => s.width + length * s.hold;
+/** Its height `age` seconds after a stroke of `strength`: there at once, sinking away once past. */
+export const surgeHeight = (age: number, strength: number, s: Surge = SURGE) =>
+  age <= 0 ? 0 : s.height * strength ** s.curve * (1 - Math.exp(-age / 0.08)) * (1 - smoothstep(Math.min(1, Math.max(0, (age * s.speed - s.from) / SURGE_PAST))));
+
+/** How many of the latest strokes reach the shaders: on the trees... */
+export const THROW_SLOTS = 12;
+/** ...on the water... */
+export const SURGE_SLOTS = 12;
+/** ...and on the birds. */
+export const SCARE_SLOTS = 8;
+
+/**
+ * The birds after a crash: back in `back` seconds, plus `perLength` for every second of its MIDI note, at
+ * most `slowest`; a crash within `again` seconds of the one that scared them adds nothing, they are
+ * already fleeing (so SCARE_SLOTS of them are always enough, even with the crash on every beat).
+ * How far each flies off at strength 1: `reach` metres, more or less.
+ */
+export const SCARE = { back: 7, perLength: 10, slowest: 20, again: 2.5, reach: 30 };
+/**
+ * The blow of a crash itself, which knocks every bird off its course and tumbles it, for `seconds`; also
+ * those already in the air, and also the crashes that scare nobody any more (`again`). `reach` is how far
+ * it shoves a bird at strength 1, metres, more or less, less far away.
+ */
+export const BLAST = { seconds: 2.6, reach: 4 };
+/** How many blows reach the shader. */
+export const BLAST_SLOTS = 6;
+/** Seconds until the birds are back after a crash whose MIDI note lasts `length` seconds. */
+export const scareEnd = (length = 0) => Math.min(SCARE.slowest, SCARE.back + length * SCARE.perLength);
 
 const bytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
 export function decode(file: MusicFile): Envelope {
   const strokes = [
-    ...(file.kicks ?? []).map(([t, s, length]) => [t, s, 1, settleOf(length)] as const),
-    ...(file.cymbals ?? []).map(([t, s]) => [t, s, 0, FOG_SETTLE] as const),
+    ...(file.kicks ?? []).map(([t, s, length]) => [t, s, KICK, settleOf(length), length ?? 0] as const),
+    ...(file.snares ?? []).map(([t, s, length]) => [t, s, SNARE, 0, length ?? 0] as const),
+    ...(file.crashes ?? []).map(([t, s, length]) => [t, s, CRASH, scareEnd(length), length ?? 0] as const),
+    ...(file.rides ?? []).map(([t, s, length]) => [t, s, RIDE, 0, length ?? 0] as const),
   ].sort((a, b) => a[0] - b[0]);
+  let scared = -Infinity;
   return {
     seconds: file.seconds,
     rate: file.rate,
@@ -180,8 +324,14 @@ export function decode(file: MusicFile): Envelope {
     quakes: file.quakes,
     strokeTimes: Float64Array.from(strokes, (k) => k[0]),
     strokeStrengths: Float32Array.from(strokes, (k) => k[1]),
-    strokeKick: Uint8Array.from(strokes, (k) => k[2]),
+    strokeKind: Uint8Array.from(strokes, (k) => k[2]),
+    strokeScares: Uint8Array.from(strokes, ([t, , kind]) => {
+      if (kind !== CRASH || t - scared < SCARE.again) return 0;
+      scared = t;
+      return 1;
+    }),
     strokeSettle: Float32Array.from(strokes, (k) => k[3]),
+    strokeLength: Float32Array.from(strokes, (k) => k[4]),
   };
 }
 
@@ -236,23 +386,57 @@ function lastStroke(e: Envelope, seconds: number): number {
 /** How far a stroke has struck `age` seconds after it is heard: 0 before, all of it from ATTACK on. */
 export const struck = (age: number) => (age <= 0 ? 0 : Math.min(1, age / ATTACK));
 
-const swayW = 2 * Math.PI * SWAY_HZ;
-const swayWd = swayW * Math.sqrt(1 - SWAY_DAMPING * SWAY_DAMPING);
+/** How fast a tree's swings die away (per second) and how fast it swings (radians per second). */
+export const swingRates = (s: Sway) => {
+  const w = 2 * Math.PI * s.hz;
+  return { decay: s.damping * w, turn: w * Math.sqrt(Math.max(0, 1 - s.damping * s.damping)) };
+};
+
+/** One tree's own swing against the average: how fast it swings, how fast that dies away, and how much it wobbles on top. */
+export interface Tree {
+  speed: number;
+  calm: number;
+  wobble: number;
+}
+const AVERAGE: Tree = { speed: 1, calm: 1, wobble: 0 };
+/** The wobble is this many times quicker than the swing. */
+export const WOBBLE = 2.7;
+
+/** A tree of `height` metres, with two random numbers of its own (0 to 1). The same as treeOwn in atmosphere.ts. */
+export const treeOf = (height: number, a: number, b: number, chaos = SWAY.chaos): Tree => ({
+  speed: 1 + ((12 / Math.min(24, Math.max(6, height))) ** 0.5 * (0.5 + a) - 1) * chaos,
+  calm: 1 + (b - 0.5) * 1.2 * chaos,
+  wobble: (((a * 7.31 + b * 3.17) % 1) - 0.5) * 0.7 * chaos,
+});
+
+/** Seconds until a stroke whose note lasts `length` seconds has let go of the trees and they are still. */
+export const swayEnd = (length = 0, s: Sway = SWAY) =>
+  length * s.hold + Math.max(SWAY_SECONDS, Math.min(20, 7 / Math.max(swingRates(s).decay * (1 - 0.6 * s.chaos), 1e-3)));
 
 /**
- * One stroke's throw on a tree `age` seconds after it is heard: out to 1 within ATTACK, back past rest,
- * settling. The same curve as kickSwayGLSL in atmosphere.ts.
+ * One stroke's throw on a tree `age` seconds after it is heard: out to 1 within the attack, back past
+ * rest, settling. A held one (`hold`) settles around its lean instead, and swings back from there when
+ * its note ends. The same curve as treeSwayGLSL in atmosphere.ts.
  */
-export const swing = (age: number) =>
-  age <= 0 || age >= SWAY_SECONDS ? 0 : struck(age) * Math.exp(-SWAY_DAMPING * swayW * age) * Math.cos(swayWd * age);
+export function swing(age: number, length = 0, s: Sway = SWAY, tree: Tree = AVERAGE): number {
+  if (age <= 0 || age >= swayEnd(length, s)) return 0;
+  const { decay, turn } = swingRates(s);
+  const ring = (t: number) => Math.exp(-decay * tree.calm * t) * Math.cos(turn * tree.speed * t);
+  const held = length * s.hold;
+  const free = Math.max(0, age - held);
+  const wobble = tree.wobble * Math.exp(-decay * tree.calm * free) * Math.sin(turn * tree.speed * WOBBLE * free);
+  return Math.min(1, age / s.attack) * ((1 - s.lean) * ring(age) + s.lean * ring(free)) + wobble;
+}
 
-const weight = (e: Envelope, i: number) => e.strokeStrengths[i] * (e.strokeKick[i] ? 1 : CYMBAL_WEIGHT);
+/** The longest any stroke of the song can move the trees. */
+const longestSway = (e: Envelope) => swayEnd(e.strokeLength.reduce((a, b, i) => (e.strokeKind[i] === SNARE ? Math.max(a, b) : a), 0));
 
-/** How far the kicks throw the trees at `seconds`: every kick of the last SWAY_SECONDS. */
-export function swayAt(e: Envelope, seconds: number): number {
+/** How far the song throws a tree at `seconds` (the average one, or `tree`): every stroke that still moves it. */
+export function swayAt(e: Envelope, seconds: number, tree?: Tree): number {
+  const longest = longestSway(e);
   let sway = 0;
-  for (let i = lastStroke(e, seconds); i >= 0 && seconds - e.strokeTimes[i] < SWAY_SECONDS; i--) {
-    if (e.strokeKick[i]) sway += e.strokeStrengths[i] * swing(seconds - e.strokeTimes[i]);
+  for (let i = lastStroke(e, seconds); i >= 0 && seconds - e.strokeTimes[i] < longest; i--) {
+    if (e.strokeKind[i] === SNARE) sway += e.strokeStrengths[i] ** SWAY.curve * swing(seconds - e.strokeTimes[i], e.strokeLength[i], SWAY, tree);
   }
   return sway;
 }
@@ -274,33 +458,55 @@ export function fogAt(e: Envelope, seconds: number): { open: number; seed: numbe
   for (let i = lastStroke(e, seconds); i >= 0; i--) {
     const age = seconds - e.strokeTimes[i];
     if (age > FOG_SLOWEST) break;
-    if (e.strokeKick[i]) fog *= 1 - e.strokeStrengths[i] * cleared(age, e.strokeSettle[i]);
+    if (e.strokeKind[i] === KICK) fog *= 1 - e.strokeStrengths[i] * cleared(age, e.strokeSettle[i]);
   }
   return { open: 1 - fog, seed: 0 };
 }
 
-/** The last KICK_SLOTS strokes still moving something (younger than SWAY_SECONDS), newest first. */
-export function ringingAt(e: Envelope, seconds: number): Stroke[] {
+/** The latest strokes for which `end` (seconds it lasts, 0 for not at all) is not over, newest first, at most `slots`. */
+function latest(e: Envelope, seconds: number, slots: number, longest: number, end: (i: number) => number): Stroke[] {
   const out: Stroke[] = [];
-  for (let i = lastStroke(e, seconds); i >= 0 && out.length < KICK_SLOTS; i--) {
+  for (let i = lastStroke(e, seconds); i >= 0 && out.length < slots; i--) {
     const age = seconds - e.strokeTimes[i];
-    if (age >= SWAY_SECONDS) break;
-    out.push({ age, strength: weight(e, i), id: i, kick: e.strokeKick[i] === 1, settle: e.strokeSettle[i] });
+    if (age >= longest) break;
+    if (age < end(i)) out.push({ age, strength: e.strokeStrengths[i], id: i, settle: e.strokeSettle[i], length: e.strokeLength[i] });
   }
   return out;
 }
 
-/** The latest PUFFS kicks still pushing the fog (younger than their settling time), newest first. */
-export function puffsAt(e: Envelope, seconds: number): Stroke[] {
-  const out: Stroke[] = [];
-  for (let i = lastStroke(e, seconds); i >= 0 && out.length < PUFFS; i--) {
-    const age = seconds - e.strokeTimes[i];
-    if (age > FOG_SLOWEST) break;
-    if (!e.strokeKick[i] || age >= e.strokeSettle[i]) continue;
-    out.push({ age, strength: e.strokeStrengths[i], id: i, kick: true, settle: e.strokeSettle[i] });
-  }
-  return out;
+/** The strokes still throwing the trees (`swayEnd`). */
+export const throwsAt = (e: Envelope, seconds: number): Stroke[] =>
+  latest(e, seconds, THROW_SLOTS, longestSway(e) + gustTime(), (i) => (e.strokeKind[i] === SNARE ? swayEnd(e.strokeLength[i]) + gustTime() : 0));
+
+/** The strokes whose waves are still on the water. */
+export const surgesAt = (e: Envelope, seconds: number): Stroke[] => {
+  const settle = surgeEnd();
+  return latest(e, seconds, SURGE_SLOTS, settle, (i) => (e.strokeKind[i] === RIDE ? settle : 0)).map((k) => ({ ...k, settle }));
+};
+
+/** The crashes the birds are not back from yet. */
+export const scaresAt = (e: Envelope, seconds: number): Stroke[] =>
+  latest(e, seconds, SCARE_SLOTS, SCARE.slowest, (i) => (e.strokeScares[i] ? e.strokeSettle[i] : 0));
+
+/** The crashes whose blow is not over. */
+export const blastsAt = (e: Envelope, seconds: number): Stroke[] =>
+  latest(e, seconds, BLAST_SLOTS, BLAST.seconds, (i) => (e.strokeKind[i] === CRASH ? BLAST.seconds : 0)).map((k) => ({ ...k, settle: BLAST.seconds }));
+
+/**
+ * The birds in the air a frame (`dt` seconds) later: a crash sends them up once, when it is struck, and
+ * they finish that flight whatever the music does then; the waves on the water likewise. So a pause, a seek or the end of the song never
+ * puts them back with a jump. `heard` are the scares (or blasts, or surges) at the song's moment now (none while
+ * nothing is heard), `slots` how many of them the shader takes.
+ */
+export function fly(flying: Stroke[], heard: Stroke[], dt: number, slots = SCARE_SLOTS): Stroke[] {
+  const on = flying.map((k) => ({ ...k, age: k.age + dt })).filter((k) => k.age < k.settle);
+  const fresh = heard.filter((h) => h.age < 0.25 && !on.some((k) => k.id === h.id && Math.abs(k.age - h.age) < 0.5));
+  return [...fresh, ...on.slice(0, slots - fresh.length)];
 }
+
+/** The kicks whose wall of fog, or the clear air behind it, is still there. */
+export const puffsAt = (e: Envelope, seconds: number): Stroke[] =>
+  latest(e, seconds, PUFFS, frontEnd(1, FOG_SLOWEST), (i) => (e.strokeKind[i] === KICK ? frontEnd(e.strokeStrengths[i], e.strokeSettle[i]) : 0));
 
 /** Everything at one moment of a song, before the gate. */
 export function valuesAt(e: Envelope, index: number, seconds: number): MusicValues {
@@ -316,7 +522,10 @@ export function valuesAt(e: Envelope, index: number, seconds: number): MusicValu
     sway: swayAt(e, seconds),
     fog: fog.open,
     fogSeed: fog.seed,
-    kicks: ringingAt(e, seconds),
+    throws: throwsAt(e, seconds),
+    surges: surgesAt(e, seconds),
+    scares: scaresAt(e, seconds),
+    blasts: blastsAt(e, seconds),
     puffs: puffsAt(e, seconds),
   };
 }
@@ -333,8 +542,12 @@ export function stepGate(gate: number, heard: boolean, dt: number): number {
 
 export function faded(v: MusicValues, gate: number): MusicValues {
   if (gate >= 1) return v;
-  if (gate <= 0) return SILENT;
+  if (gate <= 0) {
+    const { index, surges, scares, blasts } = v;
+    return surges.length || scares.length || blasts.length ? { ...SILENT, index, surges, scares, blasts } : SILENT;
+  }
   const g = smoothstep(gate);
+  const fade = (strokes: Stroke[]) => strokes.map((k) => ({ ...k, strength: k.strength * g }));
   return {
     index: v.index,
     energy: v.energy * g,
@@ -346,12 +559,16 @@ export function faded(v: MusicValues, gate: number): MusicValues {
     sway: v.sway * g,
     fog: v.fog * g,
     fogSeed: v.fogSeed,
-    kicks: v.kicks.map((k) => ({ ...k, strength: k.strength * g })),
-    puffs: v.puffs.map((k) => ({ ...k, strength: k.strength * g })),
+    throws: fade(v.throws),
+    // Not faded: the birds finish their flight, and the waves run out (`fly`).
+    surges: v.surges,
+    scares: v.scares,
+    blasts: v.blasts,
+    puffs: fade(v.puffs),
   };
 }
 
-/** With reduced motion (the visitor's own setting) nothing moves: no fog holes, no trees, no rings. */
+/** With reduced motion (the visitor's own setting) nothing moves: no fog holes, no trees, no surges, no birds scared. */
 export const stilled = (v: MusicValues): MusicValues => ({
   ...v,
   swell: 0,
@@ -361,6 +578,9 @@ export const stilled = (v: MusicValues): MusicValues => ({
   quake: null,
   sway: 0,
   fog: 0,
-  kicks: [],
+  throws: [],
+  surges: [],
+  scares: [],
+  blasts: [],
   puffs: [],
 });

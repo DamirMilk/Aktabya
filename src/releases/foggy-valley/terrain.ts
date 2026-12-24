@@ -180,6 +180,19 @@ function riverValley(x: number, z: number): number {
   return 1 + 1.2 * smoothstep(-640, -800, z) + wall + bumps;
 }
 
+/**
+ * How much of the river's depth is cut away at this distance from its middle, 1 to 0. A bank the water has
+ * eaten into: a shelf just under the surface, then a step of about a metre. Here and there a flat bar of gravel.
+ */
+function bank(away: number, x: number, z: number): number {
+  const ragged = away + noise(x * 0.11, z * 0.11) * 1.1 + noise(x * 0.31 + 7, z * 0.31) * 0.45;
+  const side = x > river(z) ? 40 : 0;
+  const bar = smoothstep(0.05, 0.4, noise(z * 0.024 + side, 3.5));
+  const cut = 1 - 0.38 * smoothstep(5, 9.6, ragged) - 0.54 * smoothstep(10, 12, ragged) - 0.08 * smoothstep(12, 15, ragged);
+  const gentle = 1 - smoothstep(6, 15, away);
+  return (cut + (gentle - cut) * bar) * (1 - smoothstep(15, 17, away));
+}
+
 export function height(x: number, z: number): number {
   const t = smoothstep(HANDOVER[0], HANDOVER[1], z);
   let y = 0;
@@ -191,7 +204,7 @@ export function height(x: number, z: number): number {
 
   // The river's bed, cut into whatever is there.
   const away = Math.abs(x - river(z));
-  if (away < 15 && z > -1700) y -= (1 - smoothstep(6, 15, away)) * (t > 0 ? Math.max(3.4, y + 2.4) * t + 3.4 * (1 - t) : 3.4);
+  if (away < 17 && z > -1700) y -= bank(away, x, z) * (t > 0 ? Math.max(3.4, y + 2.4) * t + 3.4 * (1 - t) : 3.4);
 
   // The lake's basin.
   const shore = Math.hypot(x - TARN.x, (z - TARN.z) * 1.15) / TARN.radius + noise(x * 0.03, z * 0.03) * 0.12;

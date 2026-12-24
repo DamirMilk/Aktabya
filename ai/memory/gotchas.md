@@ -2,6 +2,14 @@
 
 Things that cost time once, or would have. Newest first. Format: date, what happened, what to do. Keep under 150 lines: merge or delete entries that stopped being true.
 
+## 2026-12-24 Black blocks over the picture
+
+One pixel that is not a number (NaN) is enough: the world's picture gets mipmaps for the bloom, and they spread it into black squares. Causes that day: `normalize` of a zero vector in the mirror pass, `pow` of a negative number (undefined in GLSL, NaN on Windows), and a division by `q.w` near 0. `haze` now answers with the sky's colour when its result is not a finite number, but a shader that does not end in `haze` has no such net. To hunt for them: screenshots in a loop, counting nearly black pixels.
+
+## 2026-12-24 White ground for seconds after a click on the timeline
+
+A click inside the same world is not a jump: the camera flies there in about a second, and nothing on the way is built. Hungry Soil's ground was then missing (the fog's white showing through) for more than 3 s, because the build queue took squares in the order they were asked for. Now a rough ground stands in and the square ahead goes first (`TerrainSquare`, `rank`). With ground there, walls and crosses turned out to flash white as they "came out of the fog" right in front of the camera: that veil now works only beyond 60 m. When logging such a run, do not cut the log to its first lines: it looked like 8 s.
+
 ## 2026-12-22 Word showed Courier New instead of the installed Aktabya font
 
 The browser and Figma drew the font; Word listed it and drew Courier New. fontTools' `FontBuilder` leaves `OS/2.ulCodePageRange1` at 0, so Windows listed the font under the script "Other" only, and a program that asks GDI for a Western (ANSI) font, as Word does, got a substitute. `fontfile.py` now sets code pages 1252 and 1250. To check a font without Word: `AddFontResourceEx` a renamed copy with `FR_PRIVATE`, `CreateFontIndirect` with `lfCharSet = 0`, and read `GetTextFace`; it must answer with the font's own name. After a rebuild the old file has to be uninstalled and the new one installed, with Word closed.

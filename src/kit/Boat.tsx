@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import * as THREE from 'three';
 import { useWorldFrame } from '../engine/World';
+import { Lantern } from './Lantern';
 import { useGeometry } from './useShader';
 
 /** Open wooden hull, 5 metres long, pointing to -z. */
@@ -34,6 +35,32 @@ function createHull(): THREE.BufferGeometry {
   g.setIndex(index);
   g.computeVertexNormals();
   return g;
+}
+
+/** The opening of the hull, from side to side. */
+function createLid(): THREE.BufferGeometry {
+  const hull = createHull();
+  const pos = hull.attributes.position;
+  const g = new THREE.BufferGeometry();
+  const rows = pos.count / 13;
+  const v: number[] = [];
+  for (let i = 0; i < rows; i++) for (const j of [0, 12]) v.push(pos.getX(i * 13 + j), pos.getY(i * 13 + j), pos.getZ(i * 13 + j));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  g.setIndex(Array.from({ length: rows - 1 }, (_, i) => [2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2]).flat());
+  hull.dispose();
+  return g;
+}
+
+/**
+ * Keeps the water out of a boat. Its floor lies under the surface, so the water would show in it. This lies over the
+ * opening unseen and only tells the water, which is drawn later, that something is in front of it.
+ */
+export function WaterLid({ geometry }: { geometry: THREE.BufferGeometry }) {
+  return (
+    <mesh geometry={geometry} renderOrder={-1}>
+      <meshBasicMaterial transparent colorWrite={false} side={THREE.DoubleSide} />
+    </mesh>
+  );
 }
 
 function createSails(): THREE.BufferGeometry {
@@ -75,6 +102,7 @@ interface Props {
 export function Boat({ position, heading = 0, scale = 1, color = '#2a211b', sail, lantern }: Props) {
   const ref = useRef<THREE.Group>(null!);
   const hull = useGeometry(createHull);
+  const lid = useGeometry(createLid);
   const sails = useGeometry(createSails);
 
   useWorldFrame(({ time }) => {
@@ -89,6 +117,7 @@ export function Boat({ position, heading = 0, scale = 1, color = '#2a211b', sail
         <mesh geometry={hull}>
           <meshStandardMaterial color={color} roughness={0.8} side={THREE.DoubleSide} />
         </mesh>
+        <WaterLid geometry={lid} />
         {[-0.9, 0.7].map((z) => (
           <mesh key={z} position={[0, 0.28, z]}>
             <boxGeometry args={[1.5, 0.06, 0.3]} />
@@ -106,19 +135,7 @@ export function Boat({ position, heading = 0, scale = 1, color = '#2a211b', sail
             </mesh>
           </>
         )}
-        {lantern && (
-          <group position={[0, 1.5, -2]}>
-            <mesh position={[0, -0.6, 0]}>
-              <cylinderGeometry args={[0.025, 0.025, 1.1, 6]} />
-              <meshStandardMaterial color={color} />
-            </mesh>
-            <mesh>
-              <sphereGeometry args={[0.16, 16, 12]} />
-              <meshBasicMaterial color={new THREE.Color(lantern).multiplyScalar(7)} fog={false} />
-            </mesh>
-            <pointLight color={lantern} intensity={60} distance={40} />
-          </group>
-        )}
+        {lantern && <Lantern position={[0, 1.5, -2]} color={lantern} pole={1.15} />}
       </group>
     </group>
   );

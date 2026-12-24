@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { atmosphereGLSL } from '../engine/atmosphere';
+import { atmosphereGLSL, roughSkyGLSL } from '../engine/atmosphere';
+import { rippleTexture } from './ripples';
 import { useGeometry, useShader } from './useShader';
 
 interface Props {
@@ -10,12 +11,14 @@ interface Props {
   foam?: string;
   /** Metres per second on the level. It runs faster where it falls. */
   speed?: number;
+  /** It lies on a lake or river of its own height, which shows wherever it is not white. */
+  over?: boolean;
 }
 
 const STEP = 0.35;
 
 /** Fast shallow water: a weir, rapids, a mountain stream. Foam comes from the drops in its path. */
-export function WhiteWater({ path, width, deep = '#1c2625', foam = '#c9d2cf', speed = 1.3 }: Props) {
+export function WhiteWater({ path, width, deep = '#1c2625', foam = '#c9d2cf', speed = 1.3, over = false }: Props) {
   const geometry = useGeometry(() => {
     // Even steps along the path, then rounded off a little, so water bends over an edge.
     let line: THREE.Vector3[] = [];
@@ -68,7 +71,7 @@ export function WhiteWater({ path, width, deep = '#1c2625', foam = '#c9d2cf', sp
     () => ({
       transparent: true,
       side: THREE.DoubleSide,
-      uniforms: { uDeep: { value: new THREE.Color(deep) }, uFoam: { value: new THREE.Color(foam) }, uSpeed: { value: speed } },
+      uniforms: { uDeep: { value: new THREE.Color(deep) }, uFoam: { value: new THREE.Color(foam) }, uSpeed: { value: speed }, uOver: { value: over ? 1 : 0 }, tRipples: { value: rippleTexture() } },
       vertexShader: /* glsl */ `
         attribute vec4 flow;
         varying vec4 vFlow; varying vec3 vRay, vNormal_;
@@ -83,27 +86,38 @@ export function WhiteWater({ path, width, deep = '#1c2625', foam = '#c9d2cf', sp
       fragmentShader: /* glsl */ `
         varying vec4 vFlow; varying vec3 vRay, vNormal_;
         uniform vec3 uDeep, uFoam; uniform float uSpeed;
+        uniform sampler2D tRipples; uniform float uOver;
         ${atmosphereGLSL}
+        ${roughSkyGLSL}
         void main(){
           float dist = length(vRay);
           vec3 v = -vRay / dist;
           vec2 p = vec2(vFlow.x, vFlow.y - uTime * uSpeed);
-          // Threads along the current, and lumps of foam riding on it.
-          float threads = vnoise(vec3(p.x * 3.2, p.y * .55, 1.)) * .6 + vnoise(vec3(p.x * 8., p.y * 1.3, 5.)) * .4;
-          float lumps = fbm(vec3(p * vec2(1.3, .8), uTime * .25));
           float white = vFlow.z;
-          float foam = smoothstep(.78 - .62 * white, 1.05 - .5 * white, threads * .6 + lumps * .7);
-          foam = max(foam, smoothstep(.55, 1., vFlow.w + (lumps - .5) * .5) * .5 * smoothstep(.02, .2, white));
-          vec3 n = normalize(normalize(vNormal_) * sign(vNormal_.y + 1e-4) + vec3(threads - .5, 0., lumps - .5) * .5);
-          float fresnel = .02 + .98 * pow(1. - max(dot(n, v), 0.), 5.);
+          // Ripples drawn out along the current, rougher where it falls.
+          vec4 big = texture2D(tRipples, p * vec2(1., .55) / 6.5), small = texture2D(tRipples, p.yx * vec2(.7, 1.) / 2.7 + .37);
+          float steep = .1 + .22 * white;
+          vec2 slope = steep * (big.yx + .7 * small.xy);
+          float hidden = 1e-4 + steep * steep * .7 * max(big.z + big.w - dot(big.xy, big.xy) + .5 * (small.z + small.w - dot(small.xy, small.xy)), 0.);
+          // Foam: streaks along the current, torn into lace, with the grain of bubbles.
+          float streaks = vnoise(vec3(p.x * 2.4, p.y * .35, 1.)) * .55 + vnoise(vec3(p.x * 6.5, p.y * .9, 5.)) * .45;
+          float lace = fbm(vec3(p * vec2(2.6, 1.7) + slope * 3., uTime * .35));
+          float grain = vnoise(vec3(p * 11., uTime * .9)) * .6 + vnoise(vec3(p * 27., uTime * 1.3)) * .4;
+          float foam = smoothstep(0., .3, streaks * .5 + lace * .75 + grain * .22 - 1.12 + .72 * white);
+          foam = max(foam, smoothstep(.6, 1., vFlow.w + (lace - .5) * .6) * .45 * grain * smoothstep(.02, .2, white));
+          vec3 up = normalize(vNormal_) * sign(vNormal_.y + 1e-4);
+          vec3 n = normalize(up + vec3(-slope.x, 0., -slope.y));
+          float fresnel = roughFresnel(dot(n, v), sqrt(hidden));
           vec3 r = reflect(-v, n); r.y = abs(r.y);
-          vec3 light = uHorizon * .75 + uSunColor * max(dot(n, uSunDir), 0.) * .25;
-          vec3 c = mix(mix(uDeep * .8, skyColor(r), fresnel), uFoam * light * (.75 + .4 * lumps), foam);
-          float edge = smoothstep(1., .82, vFlow.w + (lumps - .5) * .25);
-          gl_FragColor = vec4(haze(c, vRay), edge * mix(.8, 1., foam));
+          vec3 light = uHorizon * .7 + uSunColor * max(dot(n, uSunDir), 0.) * .2;
+          vec3 c = mix(mix(uDeep * .35, roughSky(r, hidden + .02), fresnel), uFoam * light * (.6 + .5 * grain), foam * .85);
+          float edge = smoothstep(1., .8, vFlow.w + (lace - .5) * .4);
+          // Over other water only what is white of it.
+          float body = uOver > .5 ? smoothstep(.12, .5, white) * .7 : .85;
+          gl_FragColor = vec4(haze(c, vRay), edge * mix(body, 1., foam));
         }`,
     }),
-    [deep, foam, speed],
+    [deep, foam, speed, over],
   );
   return <mesh geometry={geometry} material={material} />;
 }

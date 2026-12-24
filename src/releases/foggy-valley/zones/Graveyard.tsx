@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Birds, random, Scatter, useGeometry, Walls, type Spot } from '../../../kit';
+import { Birds, Crows, random, Scatter, useGeometry, Walls, wallStones, type Perch, type Spot } from '../../../kit';
 import { toCamera } from '../corridor';
+import { WALLS as MEADOW_WALLS } from '../herd';
 import { height } from '../terrain';
 
 /** The graveyard at the south end of the meadow, inside its walls. Scene keeps the forest off it. */
@@ -71,9 +72,49 @@ function graves() {
   return { fresh, grassed, crosses, stones };
 }
 
+/** Where the song's view is from (songs/06-hungry-soil.ts): the crows are placed to be seen from there. */
+const EYE = { x: 43, z: -955 };
+const LOOK = new THREE.Vector2(61 - EYE.x, -967 - EYE.z).normalize();
+/** How many on the crosses, and where on the walls (each on the nearest top stone). */
+const CROWS = {
+  crosses: 7,
+  // The first three close by, on the wall the camera comes in over; the others where the graveyard begins.
+  wall: [[42.7, -934], [43.1, -937.2], [43.9, -944], [54.5, -946.6], [58.6, -947.2], [60.2, -947.4], [66.5, -947]],
+};
+
+/** A few crows on the crosses and on the walls, side on to the view, well apart, until a crash sends them up. */
+function perches(crosses: Spot[]): Perch[] {
+  const rand = random(13);
+  const out: Perch[] = [];
+  const at = new THREE.Vector3();
+  const place = new THREE.Object3D();
+  const away = (s: Spot, x = EYE.x, z = EYE.z) => Math.hypot(s.position[0] - x, s.position[2] - z);
+  const inView = (s: Spot) => new THREE.Vector2(s.position[0] - EYE.x, s.position[2] - EYE.z).normalize().dot(LOOK) > 0.8;
+  const sit = (s: Spot, top: number) => {
+    place.position.set(...s.position);
+    place.rotation.set(...s.rotation!);
+    if (Array.isArray(s.scale)) place.scale.set(...s.scale);
+    else place.scale.setScalar(s.scale ?? 1);
+    place.updateMatrix();
+    // The top of a cross, or of a stone, whichever way up it lies.
+    at.set(0, top, 0).applyMatrix4(place.matrix);
+    if (at.y < s.position[1]) at.y = 2 * s.position[1] - at.y;
+    const side = (rand() > 0.5 ? 1 : -1) * (Math.PI / 2 + (rand() - 0.5) * 0.9);
+    out.push({ position: [at.x, at.y - 0.02, at.z], turn: Math.atan2(at.x - EYE.x, at.z - EYE.z) + side });
+  };
+  for (const s of crosses.filter((s) => away(s) > 6 && away(s) < 30 && inView(s)).sort((a, b) => away(a) - away(b))) {
+    if (out.length >= CROWS.crosses) break;
+    if (out.every((p) => away(s, p.position[0], p.position[2]) > 3)) sit(s, 1.5);
+  }
+  const { tops } = wallStones({ paths: MEADOW_WALLS, height });
+  for (const [x, z] of CROWS.wall) sit(tops.reduce((a, b) => (away(b, x, z) < away(a, x, z) ? b : a)), 0.45);
+  return out;
+}
+
 /** Stop 6: hungry soil. A village graveyard where the meadow ends: old graves, fresh ones, one still open. */
 export default function Graveyard() {
   const { fresh, grassed, crosses, stones } = useMemo(graves, []);
+  const crows = useMemo(() => perches(crosses), [crosses]);
   const moundShape = useGeometry(mound, []);
   const crossShape = useGeometry(cross, []);
   const stoneShape = useGeometry(() => new THREE.BoxGeometry(0.62, 0.85, 0.13).translate(0, 0.42, 0), []);
@@ -111,6 +152,7 @@ export default function Graveyard() {
       </mesh>
 
       <Walls paths={WALLS} height={height} seed={6} />
+      <Crows perches={crows} />
       <Birds center={[66, height(66, -968) + 26, -968]} radius={26} count={9} color="#101312" size={1.3} speed={0.7} />
     </>
   );

@@ -19,7 +19,7 @@ Read `ai/knowledge/content-model.md` and the "Things every change must keep" par
 4. **Scene from the kit** (`Scene.tsx`). Build from `src/kit` (the list is in the README under Building blocks). Keep a free corridor along the camera path and say where it is in a comment. Animate with `useWorldFrame`, never `useFrame`. Buildings, bridges, animals and other distinct objects: decide code or Meshy with the `meshy-model` skill, and load models with `Model` / `ModelScatter`. The site must run on a laptop: under 150 draw calls and about 1.5 M triangles per frame.
 
    **A big world** (more than a few hundred metres, or many songs) follows Foggy Valley; read "A big world" in `ai/knowledge/content-model.md` and "Big worlds" in `ai/knowledge/engine.md` first:
-   - the ground as one pure height function in `terrain.ts`, drawn in `TerrainChunk` squares, built only near the camera's way;
+   - the ground as one pure height function in `terrain.ts`, drawn in `TerrainSquare` squares, built only near the camera's way;
    - one `Zone` per stop, in its own file under `zones/`, reach about twice what the fog lets you see;
    - models placed in a pure `places.ts`, with level ground under buildings;
    - the camera's way derived from the songs' views (`corridor.ts`), so trees and herds keep off it when a view moves;

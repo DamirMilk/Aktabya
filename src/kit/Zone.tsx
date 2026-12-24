@@ -12,6 +12,17 @@ interface Props extends Partial<ZoneArea> {
   children: ReactNode;
 }
 
+/** Whether this world's camera is near enough to an area, or on its way there, to need it. `built`: it is there already. */
+export function useWanted({ center, reach }: ZoneArea): (built: boolean) => boolean {
+  const { index } = useContext(WorldContext)!;
+  return (built) => {
+    const eyes = journey.eyes(index);
+    const free = freeCamera.active && index === journey.route.active && journey.worlds.get(index);
+    if (free) eyes.push(free.camera.position.toArray());
+    return zoneWanted({ center, reach }, eyes, built);
+  };
+}
+
 /**
  * Part of a big world that only exists while the camera is near, or on its way there. What is in it
  * can show up a moment late, so keep `reach` well beyond what the fog lets you see.
@@ -21,12 +32,7 @@ interface Props extends Partial<ZoneArea> {
  */
 export function Zone({ center, reach = 600, children }: Props) {
   const { index } = useContext(WorldContext)!;
-  const wanted = (built: boolean) => {
-    const eyes = journey.eyes(index);
-    const free = freeCamera.active && index === journey.route.active && journey.worlds.get(index);
-    if (free) eyes.push(free.camera.position.toArray());
-    return zoneWanted({ center, reach }, eyes, built);
-  };
+  const wanted = useWanted({ center, reach });
   const [built, setBuilt] = useState(() => wanted(false));
   const latest = useRef(built);
   const group = useRef<Group>(null);

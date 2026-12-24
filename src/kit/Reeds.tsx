@@ -5,11 +5,11 @@ import { useGeometry } from './useShader';
 import { softLight, useSway } from './useSway';
 
 /** A clump of blades and a few heavy heads, 1 unit tall. */
-function createClump(seed: number): THREE.BufferGeometry {
+function createClump(seed: number, heads: number): THREE.BufferGeometry {
   const rand = random(seed);
   const v: number[] = [];
   for (let i = 0; i < 20; i++) {
-    const head = i < 4;
+    const head = i < heads;
     const around = rand() * Math.PI * 2;
     const out = Math.sqrt(rand()) * 0.2;
     const x = Math.cos(around) * out;
@@ -51,11 +51,13 @@ interface Props {
   /** Scale of a spot is the height in metres. */
   spots: Spot[];
   color?: string;
+  /** Heavy brown heads in every clump. 0 for plain grass. */
+  heads?: number;
 }
 
 /** Reeds for the edge of a lake. Put their feet a little under water. */
-export function Reeds({ spots, color = '#4a4d3a' }: Props) {
-  const geometry = useGeometry(() => createClump(8));
+export function Reeds({ spots, color = '#4a4d3a', heads = 4 }: Props) {
+  const geometry = useGeometry(() => createClump(8, heads), [heads]);
   const material = useSway(color, 0.07);
   return (
     <Scatter spots={spots} geometry={geometry}>

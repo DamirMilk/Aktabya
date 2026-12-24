@@ -134,13 +134,13 @@ export interface Song {
 }
 
 /**
- * How much a world answers the kicks of its songs while they play, each 0 (not at all, the default)
+ * How much a world answers the drums of its songs while they play, each 0 (not at all, the default)
  * to 1. Movement and fog only: the light never reacts and no colour changes.
  */
 export interface Reaction {
-  /** Holes in the fog that open on the song's accents (its strongest kicks) and fill in again. */
+  /** The push every kick gives the fog, which then flows back. */
   fog?: number;
-  /** What every kick moves: pines swing, rings spread on water. */
+  /** What the drums move: the snare sends a gust through the pines, the crash scares the birds, the ride sends waves over the water. */
   motion?: number;
   /** The camera, only at the rare strong sub-bass quakes, and only by a fraction of a degree. */
   camera?: number;

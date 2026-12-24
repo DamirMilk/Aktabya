@@ -3,16 +3,21 @@ import { sound, SYNC_SECONDS } from './sound';
 
 /**
  * In development, M shows what the world hears from its song: small bars in a corner (the latest kick,
+ * snare (whatever throws the trees) and crash,
  * how far the trees swing, how open the fog's holes are, the loudness), and which world they are for.
  * Read from `journey.music`, after the gate.
  *
  * [ and ] move the reaction 5 ms later or earlier against the sound, to line it up with the drums by
  * eye on this machine's speakers. Put the number you settle on in SYNC_SECONDS (sound.ts).
  */
-const NAMES = ['kick', 'sway', 'fog', 'energy'] as const;
+const NAMES = ['kick', 'snare', 'crash', 'sway', 'fog', 'energy'] as const;
+const STROKES = { kick: 'puffs', snare: 'throws', crash: 'scares' } as const;
 const valueOf = (name: (typeof NAMES)[number]) => {
   const m = journey.music;
-  if (name === 'kick') return m.kicks[0] && m.kicks[0].age < 0.15 ? m.kicks[0].strength : 0;
+  if (name === 'kick' || name === 'snare' || name === 'crash') {
+    const last = m[STROKES[name]][0];
+    return last && last.age < 0.15 ? last.strength : 0;
+  }
   if (name === 'sway') return Math.min(1, Math.abs(m.sway));
   return m[name];
 };

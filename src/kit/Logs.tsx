@@ -28,7 +28,7 @@ function createLog(kind: 'fallen' | 'cut', bark: string, wood: string, moss: str
       const lump = fallen ? fbm(t * 9, cy * 1.2, 3, cz * 1.2) * 0.3 : fbm(t * 2 + 5, cy, 2, cz) * 0.14;
       const r = (fallen ? 1 - 0.4 * t + 0.35 * Math.pow(1 - t, 12) : 1) + lump;
       // The broken end is splintered, the thick end was torn out of the ground.
-      const torn = fallen && (i === along || i === 0) ? (fbm(cy * 3, cz * 3 + i, 3) - 0.1) * 0.09 : 0;
+      const torn = fallen && (i === along || i === 0) ? (fbm(cy * 3, cz * 3 + i, 3) - 0.1) * 0.03 : 0;
       c.copy(paint.bark).multiplyScalar(0.8 + 0.4 * ((j * 7 + i * 3) % 5) / 5);
       if (fallen) c.lerp(paint.moss, smoothstep(0.1, 0.8, cy + fbm(t * 14, a, 3) * 1.1) * 0.85);
       point(t - 0.5 + torn, cy * r, cz * r, c);

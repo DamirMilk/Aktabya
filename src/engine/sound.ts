@@ -1,5 +1,5 @@
 import type { Playback } from './journey';
-import { faded, SILENT, stepGate, valuesAt, type MusicValues } from './music';
+import { BLAST_SLOTS, faded, fly, SURGE_SLOTS, SILENT, stepGate, valuesAt, type MusicValues } from './music';
 import { musicOf } from './musicFiles';
 import { audioUrl, isOut } from './releases';
 import { DEFAULT_SECONDS, secondsOf } from './timeline';
@@ -233,10 +233,12 @@ class Sound {
     const heard = !!envelope && !!audio && this.enabled && !audio.paused && !audio.ended && !audio.error;
     if (heard) {
       const latency = this.ctx ? this.ctx.outputLatency || this.ctx.baseLatency || 0 : 0;
-      this.heard = valuesAt(envelope, focus!.index, Math.max(0, audio.currentTime - latency + SYNC_SECONDS + this.sync));
-    } else if (this.heard.quake || this.heard.kicks.length) {
-      // Held while the gate lets the world settle; nothing new rings or quakes meanwhile.
-      this.heard = { ...this.heard, quake: null, kicks: [] };
+      const { surges, scares, blasts } = this.heard.index === focus!.index ? this.heard : SILENT;
+      const now = valuesAt(envelope, focus!.index, Math.max(0, audio.currentTime - latency + SYNC_SECONDS + this.sync));
+      this.heard = { ...now, surges: fly(surges, now.surges, dt, SURGE_SLOTS), scares: fly(scares, now.scares, dt), blasts: fly(blasts, now.blasts, dt, BLAST_SLOTS) };
+    } else if (this.heard.quake || this.heard.surges.length || this.heard.scares.length || this.heard.blasts.length) {
+      // Held while the gate lets the world settle; the birds finish their flight and the waves run out.
+      this.heard = { ...this.heard, quake: null, surges: fly(this.heard.surges, [], dt), scares: fly(this.heard.scares, [], dt), blasts: fly(this.heard.blasts, [], dt) };
     }
     this.gate = stepGate(this.gate, heard, dt);
     levels.hear(faded(this.heard, this.gate));

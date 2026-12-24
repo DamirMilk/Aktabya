@@ -5,8 +5,8 @@ import * as m from '../scripts/music-analysis.mjs';
 import { analysisHash, drumsKey, fileHash, isCurrent, readEnvelope, songsWithAudio, sourceHash } from '../scripts/music-files.mjs';
 import { mp3Seconds } from '../scripts/mp3-length.mjs';
 import {
-  ATTACK, CYMBAL_WEIGHT, decode, faded, cleared, FOG_LENGTH, FOG_QUICKEST, FOG_SETTLE, FOG_SLOWEST, fogAt, settleOf, GATE_SECONDS, HIT_ATTACK, HIT_DECAY, hitAt, KICK_SLOTS, QUAKE_SECONDS,
-  quakeAt, ringingAt, sample, SILENT, stepGate, stilled, SWAY_SECONDS, swayAt, swing, valuesAt,
+  ATTACK, BLAST, BLAST_SLOTS, blastsAt, decode, faded, cleared, FOG_LENGTH, FOG_QUICKEST, FOG_SETTLE, FOG_SLOWEST, fly, fogAt, settleOf, CRASH, RIDE, GATE_SECONDS, HIT_ATTACK, HIT_DECAY, hitAt, KICK, puffsAt, QUAKE_SECONDS, SURGE, surgeEnd, surgeHeight, surgeWidth, SURGE_SLOTS, surgesAt, SCARE, SCARE_SLOTS, scareEnd, scaresAt, SNARE, THROW_SLOTS, throwsAt,
+  quakeAt, sample, SILENT, stepGate, stilled, SWAY, swayAt, swayEnd, swing, valuesAt,
   type Envelope,
 } from '../src/engine/music.ts';
 
@@ -173,7 +173,7 @@ test('every cymbal stroke is found where it is heard, and a kick is none', () =>
   const x = silence(6);
   const times = [1, 1.25, 1.5, 2, 3];
   for (const t of times) addNoise(x, m.CYMBAL_FLOOR + 15, t, t + 0.004);
-  // The noise's top above 5 kHz is about half of it; a short burst rings on in the filter.
+  // The noise's top above 5 kHz is about half of it; a short burst surges on in the filter.
   const { cymbals } = run(x);
   assert.equal(cymbals.length, times.length, `cymbals at ${cymbals.map(([t]) => t)}`);
   cymbals.forEach(([t], i) => assert.ok(Math.abs(t - times[i]) <= 0.015, `cymbal at ${t}, not ${times[i]}`));
@@ -207,16 +207,16 @@ for (const s of (await songsWithAudio()).filter((s) => s.present)) {
 }
 
 // At run time (src/engine/music.ts).
-const envelope = (values: number[], hits: number[] = [], quakes: [number, number][] = [], kicks: [number, number][] = [], cymbals: [number, number][] = []): Envelope => {
+const envelope = (values: number[], hits: number[] = [], quakes: [number, number][] = [], kicks: [number, number][] = [], rides: [number, number][] = [], snares: [number, number][] = []): Envelope => {
   const curve = Uint8Array.from(values);
-  const file = { version: 1, seconds: values.length / 20, rate: 20, energy: '', swell: '', low: '', air: '', hits, quakes, kicks, cymbals };
+  const file = { version: 1, seconds: values.length / 20, rate: 20, energy: '', swell: '', low: '', air: '', hits, quakes, kicks, rides, snares };
   return { ...decode(file), energy: curve, swell: curve, low: curve, air: curve };
 };
 
 test('decode reads the stored bytes back', () => {
-  const e = decode({ version: 1, seconds: 0.15, rate: 20, energy: btoa('\x00\x80\xff'), swell: '', low: '', air: '', hits: [1], quakes: [], kicks: [[0.1, 0.5]], cymbals: [[0.05, 0.3]] });
-  assert.deepEqual(Array.from(e.strokeTimes), [0.05, 0.1], 'kicks and cymbals in time order');
-  assert.deepEqual(Array.from(e.strokeKick), [0, 1]);
+  const e = decode({ version: 1, seconds: 0.15, rate: 20, energy: btoa('\x00\x80\xff'), swell: '', low: '', air: '', hits: [1], quakes: [], kicks: [[0.1, 0.5]], rides: [[0.05, 0.3]] });
+  assert.deepEqual(Array.from(e.strokeTimes), [0.05, 0.1], 'kicks and rides in time order');
+  assert.deepEqual(Array.from(e.strokeKind), [RIDE, KICK]);
   assert.deepEqual(Array.from(e.energy), [0, 128, 255]);
   assert.deepEqual(e.hits, [1]);
 });
@@ -249,23 +249,23 @@ test('quakeAt gives the latest quake for QUAKE_SECONDS after it', () => {
   assert.equal(quakeAt(e, 5 + QUAKE_SECONDS), null);
 });
 
-// A beat: a kick every half second for 30 s, every fourth one loud, a cymbal between the kicks.
+// A beat: a kick and a snare every half second for 30 s, every fourth one loud, a ride between them.
 const beat: [number, number][] = Array.from({ length: 60 }, (_, i) => [i * 0.5, i % 4 ? 0.5 : 0.9]);
 const hats: [number, number][] = Array.from({ length: 60 }, (_, i) => [i * 0.5 + 0.25, 0.8]);
-const beating = envelope(new Array(600).fill(0), [], [], beat, hats);
+const beating = envelope(new Array(600).fill(0), [], [], beat, hats, beat);
 
-test('a kick throws a tree at once: out to 1 within ATTACK, back past rest, settling', () => {
+test('a snare throws a tree at once: out to 1 within ATTACK, back past rest, settling', () => {
   assert.equal(swing(0), 0);
   assert.ok(swing(ATTACK) > 0.9, 'nearly all of it within ATTACK');
   assert.ok(swing(0.02) > 0.8, 'and most of it still there 20 ms after the stroke');
   let back = 0;
-  for (let t = 0; t < SWAY_SECONDS; t += 0.001) back = Math.min(back, swing(t));
+  for (let t = 0; t < swayEnd(); t += 0.001) back = Math.min(back, swing(t));
   assert.ok(back < -0.1 && back > -1, 'it swings back past rest');
-  assert.equal(swing(SWAY_SECONDS), 0);
+  assert.equal(swing(swayEnd()), 0);
   assert.equal(swayAt(beating, -1), 0);
-  assert.ok(swayAt(beating, 10.01) > 0.4, 'a kick throws the trees');
-  const kickOnly = envelope(new Array(600).fill(0), [], [], beat);
-  assert.equal(swayAt(beating, 10.26), swayAt(kickOnly, 10.26), 'the trees answer only kicks');
+  assert.ok(swayAt(beating, 10.01) > swayAt(beating, 9.999) + 0.5 * 0.9 ** SWAY.curve, 'a snare throws the trees');
+  const snares = envelope(new Array(600).fill(0), [], [], [], [], beat);
+  assert.equal(swayAt(beating, 10.26), swayAt(snares, 10.26), 'the trees do not answer the kick or the ride');
 });
 
 test('a kick clears the fog at once, by its velocity; the fog comes back over its note length', () => {
@@ -292,15 +292,101 @@ test('a kick clears the fog at once, by its velocity; the fog comes back over it
   assert.equal(fogAt(beating, 12.3).seed, 0, 'the holes stay in place');
 });
 
-test('the shaders get the last few strokes, newest first, cymbals lighter', () => {
-  const strokes = ringingAt(beating, 10.3);
-  assert.ok(strokes.length > 0 && strokes.length <= KICK_SLOTS);
-  for (let k = 1; k < strokes.length; k++) assert.ok(strokes[k].age > strokes[k - 1].age);
-  for (const k of strokes) assert.ok(k.age >= 0 && k.age < SWAY_SECONDS);
-  assert.ok(Math.abs(strokes[0].strength - 0.8 * CYMBAL_WEIGHT) < 1e-6, 'the newest is the cymbal at 10.25');
-  assert.equal(strokes[0].kick, false);
-  assert.equal(strokes[1].kick, true);
-  assert.deepEqual(ringingAt(beating, -1), []);
+const song = (parts: object) => decode({ version: 3, seconds: 60, rate: 20, energy: '', swell: '', low: '', air: '', hits: [], quakes: [], kicks: [], ...parts });
+
+test('the water gets the last few rides, newest first', () => {
+  const surges = surgesAt(beating, 10.3);
+  assert.ok(surges.length > 1 && surges.length <= SURGE_SLOTS);
+  for (let k = 1; k < surges.length; k++) assert.ok(surges[k].age > surges[k - 1].age);
+  for (const k of surges) assert.ok(k.age >= 0 && k.age < surgeEnd());
+  assert.ok(surges.every((k) => Math.abs(k.strength - 0.8) < 1e-6), 'the rides, not the kicks');
+  assert.deepEqual(surgesAt(beating, -1), []);
+});
+
+test('a wave is there at once, as high as the velocity, broader for a longer note, and gone once past', () => {
+  assert.equal(surgeHeight(0, 1), 0);
+  assert.ok(surgeHeight(0.01, 1) > 0.1 * SURGE.height, 'it shows within 10 ms');
+  assert.ok(surgeHeight(1, 1) > 0.99 * SURGE.height);
+  assert.ok(surgeHeight(1, 0.4) < 0.4 * surgeHeight(1, 1));
+  assert.ok(surgeHeight(SURGE.from / SURGE.speed, 1) > 0.99 * SURGE.height, 'still whole when it reaches us');
+  assert.ok(Math.abs(surgeHeight(surgeEnd(), 1)) < 1e-6);
+  assert.equal(surgeWidth(0), SURGE.width);
+  assert.equal(surgeWidth(1), SURGE.width + SURGE.hold);
+});
+
+test('each drum has its own part of the world: kick fog, snare trees, crash birds, ride water', () => {
+  const e = song({ kicks: [[1, 1, 0.1]], snares: [[2, 0.9, 0.06]], crashes: [[3, 0.8, 0.1]], rides: [[4, 0.5]] });
+  assert.deepEqual(Array.from(e.strokeKind), [KICK, SNARE, CRASH, RIDE]);
+  const ids = (strokes: { id: number }[]) => strokes.map((k) => k.id);
+  assert.equal(swayAt(e, 1.05), 0, 'the kick leaves the trees alone');
+  assert.ok(fogAt(e, 1.05).open > 0.9 && swayAt(e, 2.05) > 0.5);
+  assert.equal(fogAt(e, 2.05).open, 0, 'the snare leaves the fog alone');
+  const v = valuesAt(e, 0, 4.1);
+  assert.deepEqual([ids(v.throws), ids(v.surges), ids(v.scares), ids(v.puffs)], [[1], [3], [2], [0]], 'the wall of the kick is still on its way');
+});
+
+test('a song with only kicks moves only the fog', () => {
+  const e = song({ kicks: [[1, 1, 0.1]] });
+  for (const t of [1, 1.05, 1.5, 3]) {
+    const v = valuesAt(e, 0, t);
+    assert.deepEqual([v.sway, v.throws, v.surges, v.scares, v.blasts], [0, [], [], [], []]);
+  }
+  assert.ok(valuesAt(e, 0, 1.05).fog > 0.9);
+});
+
+test('a snare between fast hi-hats keeps the trees until they are still', () => {
+  const e = song({ snares: [[1, 1, 0.06]], rides: Array.from({ length: 200 }, (_, i) => [1 + i * 0.05, 0.8]) });
+  assert.deepEqual(throwsAt(e, 6).map((k) => k.strength), [1]);
+  assert.ok(throwsAt(beating, 20).length <= THROW_SLOTS);
+});
+
+test('a crash scares the birds, longer with a longer note; more crashes while they flee add nothing', () => {
+  assert.equal(scareEnd(0), SCARE.back);
+  assert.ok(scareEnd(0.5) > scareEnd(0.1));
+  assert.equal(scareEnd(99), SCARE.slowest);
+  const one = song({ crashes: [[1, 0.8, 0.1]] });
+  assert.deepEqual(scaresAt(one, 0.99), []);
+  assert.equal(scaresAt(one, 1)[0].settle, scareEnd(0.1));
+  assert.deepEqual(scaresAt(one, 1 + scareEnd(0.1)), []);
+  // A held crash on every beat for a minute: never more than the shader takes, so none is cut off early.
+  const ride = song({ crashes: Array.from({ length: 120 }, (_, i) => [i * 0.5, 1, 5]) });
+  for (let t = 0; t < 60; t += 0.5) {
+    const alive = ride.strokeTimes.filter((s, i) => ride.strokeScares[i] && s <= t && t - s < SCARE.slowest).length;
+    assert.ok(alive <= SCARE_SLOTS && scaresAt(ride, t).length === alive);
+  }
+  assert.deepEqual(puffsAt(ride, 10), []);
+});
+
+test('every crash knocks the birds about, also those that no longer scare them', () => {
+  const e = song({ crashes: [[1, 0.8, 0.1], [2, 1, 0.1]], snares: [[2.1, 1]] });
+  assert.equal(scaresAt(e, 2.2).length, 1, 'the second finds them fleeing');
+  assert.deepEqual(blastsAt(e, 2.2).map((k) => k.id), [1, 0]);
+  assert.deepEqual(blastsAt(e, 2.01 + BLAST.seconds), []);
+  const ride = song({ crashes: Array.from({ length: 60 }, (_, i) => [i * 0.25, 1]) });
+  let blows = fly([], blastsAt(ride, 5), 0.01, BLAST_SLOTS);
+  for (let t = 5; t < 9; t += 1 / 60) blows = fly(blows, blastsAt(ride, t), 1 / 60, BLAST_SLOTS);
+  assert.equal(blows.length, BLAST_SLOTS);
+  assert.ok(blows[0].age < 0.3 && blows.every((k, i) => !i || k.age > blows[i - 1].age), 'the newest first, the oldest left out');
+  const v = valuesAt(e, 3, 2.2);
+  assert.deepEqual(faded(v, 0).blasts, v.blasts, 'a pause does not put them back with a jump');
+});
+
+test('scared birds finish their flight through a pause, a seek and the end of the song', () => {
+  const e = song({ crashes: [[1, 0.8, 0]] });
+  const at = (t: number) => scaresAt(e, t);
+  let flying = fly([], at(1.01), 1 / 60);
+  assert.equal(flying.length, 1);
+  flying = fly(flying, at(1.03), 0.02);
+  assert.equal(flying.length, 1, 'one crash, one flight');
+  assert.ok(Math.abs(flying[0].age - 0.03) < 1e-6);
+  flying = fly(flying, [], 2); // paused
+  assert.ok(Math.abs(flying[0].age - 2.03) < 1e-6, 'they fly on');
+  assert.equal(fly(flying, at(3.5), 0.01).length, 1, 'playing on adds nothing');
+  assert.equal(fly([], at(3.5), 0.01).length, 0, 'jumping to after the crash does not put them in the air');
+  assert.equal(fly(flying, at(1.01), 0.01).length, 2, 'the crash heard again sends them up again');
+  assert.equal(fly(flying, [], SCARE.back).length, 0, 'and they land');
+  const paused = faded({ ...valuesAt(e, 3, 2), scares: flying }, 0);
+  assert.deepEqual([paused.index, paused.scares, paused.sway], [3, flying, 0]);
 });
 
 test('the gate comes in and settles over GATE_SECONDS, and scales every value', () => {
@@ -309,15 +395,17 @@ test('the gate comes in and settles over GATE_SECONDS, and scales every value', 
   assert.ok(g > 0.89 && g < 1);
   g = stepGate(g, true, GATE_SECONDS / 5);
   assert.equal(g, 1);
-  const v = valuesAt(envelope(new Array(40).fill(255), [0.5], [[0.5, 1]], [[0.5, 1], [0.95, 0.8]]), 2, 1);
-  assert.ok(v.sway !== 0 && v.kicks.length === 2);
+  const v = valuesAt(envelope(new Array(40).fill(255), [0.5], [[0.5, 1]], [], [[0.5, 1], [0.95, 0.8]], [[0.5, 1], [0.95, 0.8]]), 2, 1);
+  assert.ok(v.sway !== 0 && v.throws.length === 2 && v.surges.length === 2);
   assert.deepEqual(faded(v, 1), v);
-  assert.deepEqual(faded(v, 0), SILENT);
+  assert.deepEqual(faded(v, 0), { ...SILENT, index: 2, surges: v.surges }, 'the surges run out by themselves');
+  assert.equal(faded({ ...v, surges: [] }, 0), SILENT);
   const half = faded(v, 0.5);
   assert.equal(half.index, 2);
   assert.equal(half.energy, 0.5);
   assert.equal(half.quake!.strength, 0.5);
   assert.equal(half.sway, v.sway / 2);
-  assert.equal(half.kicks[0].strength, v.kicks[0].strength / 2);
-  assert.deepEqual(stilled(v), { ...v, swell: 0, low: 0, air: 0, hit: 0, quake: null, sway: 0, fog: 0, kicks: [], puffs: [] });
+  assert.deepEqual(half.surges, v.surges);
+  assert.equal(half.throws[0].strength, v.throws[0].strength / 2);
+  assert.deepEqual(stilled(v), { ...v, swell: 0, low: 0, air: 0, hit: 0, quake: null, sway: 0, fog: 0, throws: [], surges: [], scares: [], blasts: [], puffs: [] });
 });

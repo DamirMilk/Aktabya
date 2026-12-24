@@ -120,7 +120,8 @@ export function warm(gl: THREE.WebGLRenderer, group: THREE.Object3D, index: numb
         .then(() => {
           pending--;
           waiting.delete(material);
-          emerge(material);
+          // Ground takes over from its rough stand-in (TerrainSquare): out of the fog it would be white for a moment.
+          if (!material.userData.steady) emerge(material);
         });
       waiting.set(material, ready);
     }

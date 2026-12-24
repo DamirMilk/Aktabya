@@ -1,8 +1,11 @@
-import { Boat, CHUNK, fbm, Pines, smoothstep, TerrainChunk, useSpots, Water, Within, Zone } from '../../kit';
+import * as THREE from 'three';
+import { CHUNK, fbm, Logs, Pines, Reeds, smoothstep, TerrainSquare, useSpots, Lake, Within, Zone } from '../../kit';
+import { LanternBoat } from './LanternBoat';
 import { toCamera } from './corridor';
 import { PADS } from './places';
-import { height, river, RIVER_LEVEL, riverLevel, TARN } from './terrain';
-import { close, PINE, SIGHT } from './zones/common';
+import { logs, obstaclesIn, riverFlow, tufts, washed } from './inRiver';
+import { height, river, riverLevel, TARN } from './terrain';
+import { blocks, close, PINE, SIGHT } from './zones/common';
 import Bridge from './zones/Bridge';
 import Chapel from './zones/Chapel';
 import Clearing from './zones/Clearing';
@@ -35,7 +38,19 @@ const PLACES = [
   { center: [1650, -2005], reach: 800, Place: Clouds },
 ] as const;
 
-const GROUND = { height, flat: '#2c332c', steep: '#1d211f', grain: 0.9 };
+const GRAVEL = new THREE.Color('#33342f');
+const WET = new THREE.Color('#0f1211');
+
+/** By the river the grass gives way to washed stones, dark where they are wet. */
+function shore(color: THREE.Color, x: number, y: number, z: number, slope: number) {
+  const near = washed(x, z);
+  if (near === 0) return;
+  const up = y - riverLevel(z);
+  color.lerp(GRAVEL, near * (1 - smoothstep(0.7, 1.2, up)) * (1 - smoothstep(0.15, 0.4, slope)));
+  color.lerp(WET, near * (1 - smoothstep(0.1, 0.55, up)) * 0.75);
+}
+
+const GROUND = { height, flat: '#2c332c', steep: '#1d211f', paint: shore, grain: 0.9 };
 const WATER = { deep: '#1c2625', shallow: '#39463f', bed: height };
 
 /** The squares of ground worth building: around the camera's way, and out to the peaks at the end. */
@@ -52,14 +67,17 @@ const SQUARES = (() => {
 })();
 
 /** The river, in lengths that meet end to end, to where it bends away into the fog. */
-const REACHES: { center: [number, number]; area: [number, number] }[] = [
+const REACHES = ([
   { center: [0, 800], area: [110, 400] },
   { center: [0, 400], area: [110, 400] },
   { center: [0, 0], area: [110, 400] },
   { center: [0, -400], area: [110, 400] },
   { center: [0, -800], area: [110, 400] },
   { center: [-70, -1200], area: [260, 400] },
-];
+] as { center: [number, number]; area: [number, number] }[]).map((r) => ({ ...r, obstacles: obstaclesIn(r.center, r.area) }));
+
+/** The grass at its edge, in pieces, each drawn only from close by. */
+const TUFTS = blocks(tufts, 60);
 
 /** How thick the forest is, 0 to 1. Looks at the ground itself last, because that takes the longest. */
 function forest(x: number, z: number): number {
@@ -102,19 +120,26 @@ export default function FoggyValley() {
   return (
     <>
       {SQUARES.map(({ x, z, far, coarse }) => (
-        <Zone key={`${x} ${z}`} center={[(x + 0.5) * CHUNK, (z + 0.5) * CHUNK]} reach={far ? 1300 : 600}>
-          <TerrainChunk chunk={[x, z]} coarse={coarse} {...GROUND} />
+        <TerrainSquare key={`${x} ${z}`} chunk={[x, z]} coarse={coarse} reach={far ? 1300 : 600} {...GROUND}>
           {!far && <Trees x={x} z={z} />}
-        </Zone>
+        </TerrainSquare>
       ))}
 
-      {REACHES.map(({ center, area }) => (
+      {REACHES.map(({ center, area, obstacles }) => (
         <Zone key={center[1]} center={center}>
-          <Water {...WATER} level={riverLevel(center[1])} waves={0.06} center={center} area={area} />
+          <Lake {...WATER} level={riverLevel(center[1])} wind={0.8} center={center} area={area} flow={riverFlow} obstacles={obstacles} />
         </Zone>
       ))}
+      <Within center={[0, 80]} distance={700}>
+        <Logs spots={logs} wood="#5d594d" />
+      </Within>
+      {TUFTS.map(({ center, spots }, i) => (
+        <Within key={i} center={center} distance={110}>
+          <Reeds spots={spots} color="#3b4033" heads={0} />
+        </Within>
+      ))}
       <Zone center={[TARN.x, TARN.z]}>
-        <Water {...WATER} level={TARN.level} waves={0} center={[TARN.x, TARN.z]} area={[220, 220]} />
+        <Lake {...WATER} level={TARN.level} wind={0.45} center={[TARN.x, TARN.z]} area={[220, 220]} />
       </Zone>
 
       {PLACES.map(({ center, reach, Place }, i) => (
@@ -123,7 +148,7 @@ export default function FoggyValley() {
         </Zone>
       ))}
       {/* Outside the zones: its lantern is a real light (see Zone). */}
-      <Boat position={[river(-58) + 1, RIVER_LEVEL, -58]} heading={0.9} scale={1.15} lantern="#ffb45e" />
+      <LanternBoat />
     </>
   );
 }

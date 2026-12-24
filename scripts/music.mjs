@@ -128,7 +128,10 @@ try {
       }
     }
     fields.kicks = drums ? drums.kicks : [];
-    fields.cymbals = drums ? drums.cymbals : [];
+    fields.snares = drums ? drums.snares : [];
+    fields.crashes = drums ? drums.crashes : [];
+    fields.rides = drums ? drums.rides : [];
+    delete fields.cymbals; // Found in the mp3, used by nothing: the strikes are the MIDI file's.
     const envelope = { version: ENVELOPE_VERSION, mp3: s.mp3Hash, drums: s.drumsHash, analysis: analysisSum, ...fields };
     writeFileSync(s.envelope, `${JSON.stringify(envelope, null, 2)}\n`);
     print(s, envelope, report, Date.now() - started, drums);
@@ -163,10 +166,16 @@ function print(s, envelope, report, ms, drums) {
   if (!drums) {
     console.log(`  drums   none: the world does not answer this song (put its drum part, exported from the DAW, at ${relative(root, s.drums)})`);
   } else {
-    const names = { 35: 'kick', 36: 'kick', 38: 'snare', 40: 'snare', 42: 'closed hat', 44: 'pedal hat', 46: 'open hat', 49: 'crash', 51: 'ride', 57: 'crash', 59: 'ride' };
+    const names = { 35: 'kick', 36: 'kick', 38: 'snare', 40: 'snare', 42: 'closed hat', 44: 'pedal hat', 46: 'open hat', 49: 'crash', 51: 'ride', 53: 'ride bell', 57: 'crash', 59: 'ride' };
     const notes = Object.entries(drums.counts).map(([n, c]) => `${n}${names[n] ? ` ${names[n]}` : ''} x${c}`).join(', ');
-    const span = envelope.kicks.length ? `, ${time(envelope.kicks[0][0])} to ${time(envelope.kicks.at(-1)[0])} in the song` : '';
-    console.log(`  drums   ${envelope.kicks.length} strikes${span}, ${envelope.cymbals.length} cymbal strokes  [notes: ${notes}]`);
+    const all = [...envelope.kicks, ...envelope.snares, ...envelope.crashes, ...envelope.rides].map(([t]) => t);
+    const span = all.length ? `, ${time(Math.min(...all))} to ${time(Math.max(...all))} in the song` : '';
+    const trees = envelope.snares.length ? '' : ' (the trees stand still)';
+    const water = envelope.rides.length ? '' : ' (the water stays calm)';
+    console.log(
+      `  drums   ${envelope.kicks.length} kicks, ${envelope.snares.length} snares${trees}, ${envelope.crashes.length} crashes, ` +
+        `${envelope.rides.length} rides${water}${span}  [notes: ${notes}]`,
+    );
   }
   console.log(
     `  quakes  ${quakes}  [sub-bass peak ${report.subPeak} dBFS, loudest rise ${report.subRise ?? 'none'} dBFS; floor ${analysis.QUAKE_FLOOR}]`,

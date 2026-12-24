@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import releaseModels from 'virtual:release-models';
 import { isBuilding } from '../kit/buildQueue';
 import { applyAtmosphere, applyMusic, noiseGLSL } from './atmosphere';
+import { drawMirror } from './mirror';
 import { sampleCamera } from './cameraPath';
 import { freeCamera } from './freeCamera';
 import { journey, useJourney, type LiveWorld } from './journey';
@@ -313,6 +314,7 @@ function Compositor() {
         applyAtmosphere(mood, journey.time);
         applyMusic(heard, strengths, journey.reducedMotion, world.camera);
         if (journey.moods[index].length > 1) lightWorld(world, mood);
+        drawMirror(gl, world.scene, world.camera, size);
         gl.render(world.scene, world.camera);
       } else {
         gl.clear();

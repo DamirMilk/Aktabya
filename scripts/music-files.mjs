@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const ENVELOPE_VERSION = 2;
+export const ENVELOPE_VERSION = 4;
 export const root = join(import.meta.dirname, '..');
 export const analysisFile = join(root, 'scripts', 'music-analysis.mjs');
 const releases = join(root, 'src', 'releases');

@@ -13,16 +13,19 @@ export interface Spot {
  * leave that one out (too steep, in the water, in front of the camera).
  */
 export function useSpots(count: number, seed: number, place: (rand: () => number) => Spot | null): Spot[] {
-  return useMemo(() => {
-    const rand = random(seed);
-    const spots: Spot[] = [];
-    for (let i = 0; i < count; i++) {
-      const spot = place(rand);
-      if (spot) spots.push(spot);
-    }
-    return spots;
-    // `place` is usually written inline; count and seed decide the result.
-  }, [count, seed]);
+  // `place` is usually written inline; count and seed decide the result.
+  return useMemo(() => placeSpots(count, seed, place), [count, seed]);
+}
+
+/** The same outside a component, for spots more than one of them needs. */
+export function placeSpots(count: number, seed: number, place: (rand: () => number) => Spot | null): Spot[] {
+  const rand = random(seed);
+  const spots: Spot[] = [];
+  for (let i = 0; i < count; i++) {
+    const spot = place(rand);
+    if (spot) spots.push(spot);
+  }
+  return spots;
 }
 
 /** Draws one geometry at many spots in a single draw call. Pass a material as child. */

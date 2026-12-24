@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { KEEP, zoneWanted } from '../src/engine/zones.ts';
 import { layoutOf, atOf } from '../src/engine/layout.ts';
 import { moodAt, moodKeys, moodOf } from '../src/engine/mood.ts';
-import { buildChunk, CHUNK, type ChunkData } from '../src/kit/chunk.ts';
+import { buildChunk, CHUNK, toChunk, type ChunkData } from '../src/kit/chunk.ts';
 import type { Atmosphere } from '../src/engine/types.ts';
 
 test('a zone is built within reach and kept a little longer, whatever the height', () => {
@@ -52,13 +52,13 @@ test('neighbouring chunks agree exactly on their shared edge, points and light',
 
 test('a coarse chunk uses every second point of the fine one, with the same light', () => {
   const fine = edge(finish(buildChunk(hills, [0, 0])), 0, CHUNK);
-  const coarse = edge(finish(buildChunk(hills, [1, 0], true)), 0, CHUNK);
+  const coarse = edge(finish(buildChunk(hills, [1, 0], 2)), 0, CHUNK);
   assert.equal(coarse.size, 121);
   for (const [z, point] of coarse) assert.deepEqual(point, fine.get(z));
 });
 
 test('every ground triangle of a chunk faces up, and its normals are the slope of the ground', () => {
-  const { position, normal, index, row } = finish(buildChunk((x, z) => 0.5 * x - 0.25 * z, [0, 0], true));
+  const { position, normal, index, row } = finish(buildChunk((x, z) => 0.5 * x - 0.25 * z, [0, 0], 2));
   const p = (v: number) => [...position.slice(v * 3, v * 3 + 3)];
   for (let t = 0; t < (row - 1) * (row - 1) * 6; t += 3) {
     const [a, b, c] = [p(index[t]), p(index[t + 1]), p(index[t + 2])];
@@ -116,4 +116,20 @@ test('moods hold at their song and blend between songs without a jump or an over
 test('the way out keeps the mood of the last song', () => {
   const keys = moodKeys({ atmosphere: valley, songs: [{}, {}, { atmosphere: { fog: { base: 420 } } }] }, layout, false, false);
   assert.equal(moodAt(keys, 1).base, 420);
+});
+
+test('the rough stand-in of a chunk lies on the same ground, with a sixteenth of the points', () => {
+  const fine = finish(buildChunk(hills, [1, 0]));
+  const rough = finish(buildChunk(hills, [1, 0], 4));
+  assert.ok(rough.row * rough.row < (fine.row * fine.row) / 15);
+  for (let v = 0; v < rough.row * rough.row; v += 7) {
+    const [x, y, z] = rough.position.subarray(v * 3, v * 3 + 3);
+    assert.ok(Math.abs(y - hills(x, z)) < 1e-3);
+  }
+});
+
+test('how far a point is from a chunk', () => {
+  assert.equal(toChunk([0, -3], 43, -955), 0);
+  assert.equal(toChunk([1, -3], 43, -955), 357);
+  assert.equal(toChunk([-2, 0], 0, -300), 500);
 });

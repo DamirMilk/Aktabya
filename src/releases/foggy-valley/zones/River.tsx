@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Birds, fbm, Mist, Pines, Rocks, useSpots, Within } from '../../../kit';
 import { toCamera } from '../corridor';
+import { riverStones } from '../inRiver';
 import { height, river } from '../terrain';
 import { blocks, close, PINE, STONE } from './common';
 
@@ -17,14 +18,6 @@ export default function River() {
     return { position: [x, y - 0.4, z], scale: size, rotation: [(rand() - 0.5) * 0.08, rand() * 6.28, (rand() - 0.5) * 0.08] };
   });
 
-  const stones = useSpots(90, 5, (rand) => {
-    const z = 70 - rand() * 260;
-    const side = rand() > 0.5 ? 1 : -1;
-    const x = river(z) + side * (7.5 + rand() * 6);
-    const s = 0.3 + rand() * rand() * 1.8;
-    return { position: [x, height(x, z) + s * 0.15, z], scale: [s * 1.3, s * 0.75, s], rotation: [rand(), rand() * 6, rand()] };
-  });
-
   const forest = useMemo(() => blocks(trees, 80), [trees]);
   return (
     <>
@@ -33,7 +26,7 @@ export default function River() {
           <Pines spots={spots} color={PINE} near={close} />
         </Within>
       ))}
-      <Rocks spots={stones} color={STONE} seed={3} />
+      <Rocks spots={riverStones} color={STONE} seed={3} />
       <Birds center={[10, 42, -70]} radius={46} count={16} color="#1a2120" size={1.8} />
       <Mist
         opacity={0.62}

@@ -46,7 +46,7 @@ export function heardAt(notes: Note[], loop: number, clock: number): MusicValues
   // Numbered on from round to round, so a puff in the fog stays where it is when the loop starts over.
   const from = (round - before) * notes.length;
   const on = (strokes: Stroke[]) => strokes.map((k) => ({ ...k, id: k.id + from }));
-  return { ...v, throws: on(v.throws), surges: on(v.surges), puffs: on(v.puffs), scares: on(v.scares), blasts: on(v.blasts) };
+  return { ...v, throws: on(v.throws), surges: on(v.surges), puffs: on(v.puffs), lifts: on(v.lifts), scares: on(v.scares), blasts: on(v.blasts) };
 }
 
 const beat = (at: number, drum: Drum, velocity: number, length = 0.06) => ({ start: at, drum, velocity, length });
@@ -94,13 +94,13 @@ export interface Dial<T> {
 }
 
 export const FOG_DIALS: Dial<Front>[] = [
-  { key: 'wall', name: 'Wall', help: 'How dense the wall of fog is at velocity 127', min: 0, max: 4, step: 0.1, show: (v) => v.toFixed(1) },
+  { key: 'wall', name: 'Wall', help: 'How dense the wall of fog is at velocity 126. 127 has no wall: it clears all the fog from above', min: 0, max: 4, step: 0.1, show: (v) => v.toFixed(1) },
   { key: 'fade', name: 'Drowns', help: 'How many metres the wall comes until half of it is lost in the fog. Small: only the strike far off shows. Large: it rolls all the way to us', min: 5, max: 150, step: 1, show: (v) => `half in ${v} m` },
   { key: 'thick', name: 'Thickness', help: 'How thick the wall is: small is a sharp edge, large a soft bank', min: 4, max: 50, step: 1, show: (v) => `${v} m` },
   { key: 'clear', name: 'Clear behind', help: 'How much of the fog is gone behind the wall. How long: ten times the note’s length', min: 0, max: 1, step: 0.05, show: (v) => `${Math.round(v * 100)} %` },
   { key: 'speed', name: 'Speed', help: 'How fast it comes at us', min: 10, max: 200, step: 5, show: (v) => `${v} m/s` },
   { key: 'from', name: 'From', help: 'How far in front of us it starts', min: 20, max: 250, step: 5, show: (v) => `${v} m` },
-  { key: 'reach', name: 'Reach', help: 'How far it comes at velocity 127 before nothing is left, and how wide it is; soft kicks a quarter of that. Only shows when Drowns is large', min: 20, max: 350, step: 5, show: (v) => `${v} m` },
+  { key: 'reach', name: 'Reach', help: 'How far it comes at velocity 126 before nothing is left, and how wide it is; soft kicks a quarter of that. Only shows when Drowns is large', min: 20, max: 350, step: 5, show: (v) => `${v} m` },
 ];
 
 export const WATER_DIALS: Dial<Surge>[] = [

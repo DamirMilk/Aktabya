@@ -111,6 +111,8 @@ export interface MusicValues {
   blasts: Stroke[];
   /** The latest kicks whose push on the fog has not settled yet, newest first: each a puff in the fog. */
   puffs: Stroke[];
+  /** The latest kicks at full velocity, which clear all of the fog from above, until it is back. */
+  lifts: Stroke[];
 }
 
 export interface Quake {
@@ -135,6 +137,7 @@ export const SILENT: MusicValues = {
   scares: [],
   blasts: [],
   puffs: [],
+  lifts: [],
 };
 
 /** Seconds each curve is read ahead of what is heard: none, the world answers what it hears. */
@@ -251,6 +254,30 @@ export const frontEnd = (strength: number, settle: number, f: Front = FRONT) => 
 
 /** How many walls of fog at once. */
 export const PUFFS = 6;
+
+/**
+ * A kick at full velocity (127, nothing less) is the big one: no wall from far away, but the fog cleared
+ * from above, everywhere at once (Damir, 2026-12-25; the last kick of Hungry Soil). The clear air comes down
+ * like a blow, the mountain tops first and the ground last, and the fog is back over the kick's settling
+ * time (`settleOf`), as after any other. `from`: how high above the camera it starts, in heights of the
+ * world's fog (`fog.height`), low enough that there is fog above it to clear at once; `fall`: seconds until
+ * it is down to us; `clear`: how much of the fog it takes, 0 to 1. All of it leaves the valley nearly black.
+ */
+export const LIFT = { from: 1.2, fall: 0.18, clear: 0.96 };
+/** How many of them reach the shader. */
+export const LIFTS = 4;
+/** Strengths are kept to two decimals: 126 is 0.99. */
+const isLift = (strength: number) => strength > 0.995;
+
+/**
+ * `age` seconds after such a kick: up to where the air is still foggy, in heights of the fog above the camera
+ * (below us soon after, and on down, for ground that lies lower), and how much of what was above that is gone.
+ * From the camera, not from the fog's base: that rises on the way to the next song, and the blow came late.
+ */
+export const liftAt = (age: number, settle: number) => ({
+  ceiling: LIFT.from * (1 - age / LIFT.fall),
+  open: LIFT.clear * cleared(age, settle),
+});
 
 /**
  * How the water answers a stroke: one long wave that starts far in front of the camera and rolls towards
@@ -512,7 +539,11 @@ export function fly(flying: Stroke[], heard: Stroke[], dt: number, slots = SCARE
 
 /** The kicks whose wall of fog, or the clear air behind it, is still there. */
 export const puffsAt = (e: Envelope, seconds: number): Stroke[] =>
-  latest(e, seconds, PUFFS, frontEnd(1, FOG_SLOWEST), (i) => (e.strokeKind[i] === KICK ? frontEnd(e.strokeStrengths[i], e.strokeSettle[i]) : 0));
+  latest(e, seconds, PUFFS, frontEnd(1, FOG_SLOWEST), (i) => (e.strokeKind[i] === KICK && !isLift(e.strokeStrengths[i]) ? frontEnd(e.strokeStrengths[i], e.strokeSettle[i]) : 0));
+
+/** The kicks at full velocity whose fog is not back yet. */
+export const liftsAt = (e: Envelope, seconds: number): Stroke[] =>
+  latest(e, seconds, LIFTS, FOG_SLOWEST, (i) => (e.strokeKind[i] === KICK && isLift(e.strokeStrengths[i]) ? e.strokeSettle[i] : 0));
 
 /** Everything at one moment of a song, before the gate. */
 export function valuesAt(e: Envelope, index: number, seconds: number): MusicValues {
@@ -533,6 +564,7 @@ export function valuesAt(e: Envelope, index: number, seconds: number): MusicValu
     scares: scaresAt(e, seconds),
     blasts: blastsAt(e, seconds),
     puffs: puffsAt(e, seconds),
+    lifts: liftsAt(e, seconds),
   };
 }
 
@@ -571,6 +603,7 @@ export function faded(v: MusicValues, gate: number): MusicValues {
     scares: v.scares,
     blasts: v.blasts,
     puffs: fade(v.puffs),
+    lifts: fade(v.lifts),
   };
 }
 
@@ -589,4 +622,5 @@ export const stilled = (v: MusicValues): MusicValues => ({
   scares: [],
   blasts: [],
   puffs: [],
+  lifts: [],
 });

@@ -2,6 +2,10 @@
 
 Things that cost time once, or would have. Newest first. Format: date, what happened, what to do. Keep under 150 lines: merge or delete entries that stopped being true.
 
+## 2026-12-25 A held camera shows the wrong fog
+
+Placing the camera by hand (`freeCamera`) at a point later in a song keeps the fog of the stop. Live, the mood is on its way to the next song: at Hungry Soil's last kick the fog lies 21 m higher than at its stop, and an effect measured from the fog's base came 0.2 s late. To judge a moment: play the song to it, set `journey.paused`, then step through with `journey.musicOverride`. And after an edit the dev server serves a module under a new address (`?t=`), so importing `/src/engine/journey.ts` by hand gives a second, empty copy: take the address the page loaded from `performance.getEntriesByType('resource')`.
+
 ## 2026-12-24 Black blocks over the picture
 
 One pixel that is not a number (NaN) is enough: the world's picture gets mipmaps for the bloom, and they spread it into black squares. Causes that day: `normalize` of a zero vector in the mirror pass, `pow` of a negative number (undefined in GLSL, NaN on Windows), and a division by `q.w` near 0. `haze` now answers with the sky's colour when its result is not a finite number, but a shader that does not end in `haze` has no such net. To hunt for them: screenshots in a loop, counting nearly black pixels.

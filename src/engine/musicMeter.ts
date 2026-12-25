@@ -15,7 +15,7 @@ const STROKES = { kick: 'puffs', snare: 'throws', crash: 'scares' } as const;
 const valueOf = (name: (typeof NAMES)[number]) => {
   const m = journey.music;
   if (name === 'kick' || name === 'snare' || name === 'crash') {
-    const last = m[STROKES[name]][0];
+    const last = name === 'kick' && m.lifts[0]?.age < (m.puffs[0]?.age ?? Infinity) ? m.lifts[0] : m[STROKES[name]][0];
     return last && last.age < 0.15 ? last.strength : 0;
   }
   if (name === 'sway') return Math.min(1, Math.abs(m.sway));

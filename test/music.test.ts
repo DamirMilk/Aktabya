@@ -315,7 +315,7 @@ test('a wave is there at once, as high as the velocity, broader for a longer not
 });
 
 test('each drum has its own part of the world: kick fog, snare trees, crash birds, ride water', () => {
-  const e = song({ kicks: [[1, 1, 0.1]], snares: [[2, 0.9, 0.06]], crashes: [[3, 0.8, 0.1]], rides: [[4, 0.5]] });
+  const e = song({ kicks: [[1, 0.99, 0.1]], snares: [[2, 0.9, 0.06]], crashes: [[3, 0.8, 0.1]], rides: [[4, 0.5]] });
   assert.deepEqual(Array.from(e.strokeKind), [KICK, SNARE, CRASH, RIDE]);
   const ids = (strokes: { id: number }[]) => strokes.map((k) => k.id);
   assert.equal(swayAt(e, 1.05), 0, 'the kick leaves the trees alone');

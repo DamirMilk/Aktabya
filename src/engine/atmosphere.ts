@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Mood } from './mood';
-import { BLAST, BLAST_SLOTS, FRONT, frontShape, PUFFS, SURGE, SURGE_SLOTS, surgeHeight, surgeWidth, SCARE, SCARE_SLOTS, SWAY, swingRates, THROW_SLOTS, WOBBLE, type MusicValues, type Stroke } from './music.ts';
+import { BLAST, BLAST_SLOTS, FRONT, frontShape, liftAt, LIFTS, PUFFS, SURGE, SURGE_SLOTS, surgeHeight, surgeWidth, SCARE, SCARE_SLOTS, SWAY, swingRates, THROW_SLOTS, WOBBLE, type MusicValues, type Stroke } from './music.ts';
 import type { Reaction } from './types';
 
 /**
@@ -47,6 +47,8 @@ export const atmosphereUniforms = {
   uPuffShapes: { value: Array.from({ length: PUFFS }, () => new THREE.Vector4(1, 1, 0, 0)) },
   /** How the walls move (`FRONT` in music.ts): metres a second, metres thick, metres until half of one has drowned, unused. */
   uFront: { value: new THREE.Vector4(1, 1, 1, 0) },
+  /** The kicks that clear the fog from above, newest first: how high it is still foggy (metres), how much of what is above that is gone (0: none). */
+  uLifts: { value: Array.from({ length: LIFTS }, () => new THREE.Vector2()) },
   /** The gusts through the trees: where each started (x, z), the way it blows (x, z)... */
   uThrowFrom: { value: Array.from({ length: THROW_SLOTS }, () => new THREE.Vector4(0, 0, 0, 1)) },
   /** ...how fast, metres a second. */
@@ -82,6 +84,7 @@ uniform vec4 uMusic, uReact, uSurges[${SURGE_SLOTS}], uPuffs[${PUFFS}], uPuffSha
 uniform float uHit, uSurgeWidths[${SURGE_SLOTS}], uThrowAges[${THROW_SLOTS}], uThrowStrengths[${THROW_SLOTS}], uThrowIds[${THROW_SLOTS}], uThrowLengths[${THROW_SLOTS}];
 uniform vec4 uSwing, uBend, uFront, uThrowFrom[${THROW_SLOTS}];
 uniform float uGust;
+uniform vec2 uLifts[${LIFTS}];
 `;
 
 /**
@@ -283,6 +286,19 @@ vec3 haze(vec3 color, vec3 ray){
   // Fog that is dense at its base and thins with height, integrated along the ray.
   float k = d.y * uFogFalloff;
   float path = abs(k * dist) < 1e-3 ? dist : (1. - exp(-k * dist)) / k;
+  // Cleared from above: what is over the falling ceiling is gone, what is under it is still there. The
+  // ceiling is soft, a fifth of the fog's height each way, or it is a line across the picture at eye level.
+  if (uLifts[0].y > 0.) {
+    float soft = .2 / uFogFalloff, tall = max(abs(ray.y), .1), rest = exp(-tall * uFogFalloff);
+    for (int j = 0; j < ${LIFTS}; j++) {
+      if (uLifts[j].y <= 0.) break;
+      // Two heights over the ray's lowest point; between them the thinning of the fog, averaged.
+      vec2 h = uLifts[j].x - eye.y - min(ray.y, 0.) + vec2(soft, -soft);
+      vec2 q = min(h, 0.) + (1. - exp(-clamp(h, 0., tall) * uFogFalloff)) / uFogFalloff + rest * max(h - tall, 0.);
+      float under = (1. - (q.x - q.y) / (2. * soft)) / (1. - rest);
+      path *= 1. - uLifts[j].y * (1. - clamp(under, 0., 1.));
+    }
+  }
   float amount = uFogDensity * exp(-(eye.y - uFogBase) * uFogFalloff) * path;
   vec3 end = eye + ray;
   // Walls: each kick drives one at us from far ahead, straight along its heading with a slight bow. What is
@@ -450,6 +466,12 @@ export function applyMusic(music: MusicValues, react: Reaction | undefined, stil
     u.uPuffs.value[k].set(s.x + s.ax * FRONT.from, s.z + s.az * FRONT.from, puff.age, shape.wall * fog);
     u.uPuffShapes.value[k].set(shape.reach, puff.settle, shape.clear * fog, Math.atan2(-s.az, -s.ax));
   }
+  u.uLifts.value.forEach((to, k) => {
+    const lift = fog ? music.lifts[k] : undefined;
+    if (!lift) return void to.set(0, 0);
+    const { ceiling, open } = liftAt(lift.age, lift.settle);
+    to.set((camera?.position.y ?? 0) + ceiling / u.uFogFalloff.value, Math.min(1, open * lift.strength * fog));
+  });
   u.uFront.value.set(FRONT.speed, FRONT.thick, FRONT.fade, 0);
   u.uGust.value = SWAY.speed;
   for (let k = 0; k < THROW_SLOTS; k++) {

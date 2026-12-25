@@ -304,12 +304,14 @@ test('the water gets the last few rides, newest first', () => {
 });
 
 test('a wave is there at once, as high as the velocity, broader for a longer note, and gone once past', () => {
-  assert.equal(surgeHeight(0, 1), 0);
-  assert.ok(surgeHeight(0.01, 1) > 0.1 * SURGE.height, 'it shows within 10 ms');
-  assert.ok(surgeHeight(1, 1) > 0.99 * SURGE.height);
-  assert.ok(surgeHeight(1, 0.4) < 0.4 * surgeHeight(1, 1));
-  assert.ok(surgeHeight(SURGE.from / SURGE.speed, 1) > 0.99 * SURGE.height, 'still whole when it reaches us');
-  assert.ok(Math.abs(surgeHeight(surgeEnd(), 1)) < 1e-6);
+  for (const start of [SURGE.near, SURGE.from]) {
+    assert.equal(surgeHeight(0, 1, start), 0);
+    assert.ok(surgeHeight(0.01, 1, start) > 0.1 * SURGE.height, 'it shows within 10 ms');
+    assert.ok(surgeHeight(1, 1, start) > 0.99 * SURGE.height);
+    assert.ok(surgeHeight(1, 0.4, start) < 0.4 * surgeHeight(1, 1, start));
+    assert.ok(surgeHeight(start / SURGE.speed, 1, start) > 0.99 * SURGE.height, 'still whole when it reaches us');
+    assert.ok(Math.abs(surgeHeight(surgeEnd(), 1, start)) < 1e-6);
+  }
   assert.equal(surgeWidth(0), SURGE.width);
   assert.equal(surgeWidth(1), SURGE.width + SURGE.hold);
 });

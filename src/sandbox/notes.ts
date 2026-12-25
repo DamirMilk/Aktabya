@@ -95,11 +95,12 @@ export interface Dial<T> {
 
 export const FOG_DIALS: Dial<Front>[] = [
   { key: 'wall', name: 'Wall', help: 'How dense the wall of fog is at velocity 126. 127 has no wall: it clears all the fog from above', min: 0, max: 4, step: 0.1, show: (v) => v.toFixed(1) },
-  { key: 'fade', name: 'Drowns', help: 'How many metres the wall comes until half of it is lost in the fog. Small: only the strike far off shows. Large: it rolls all the way to us', min: 5, max: 150, step: 1, show: (v) => `half in ${v} m` },
+  { key: 'fade', name: 'Drowns', help: 'How many metres the wall comes until half of it is lost in the fog. Small: only the strike itself shows. Large: it rolls all the way to us', min: 5, max: 150, step: 1, show: (v) => `half in ${v} m` },
   { key: 'thick', name: 'Thickness', help: 'How thick the wall is: small is a sharp edge, large a soft bank', min: 4, max: 50, step: 1, show: (v) => `${v} m` },
   { key: 'clear', name: 'Clear behind', help: 'How much of the fog is gone behind the wall. How long: ten times the note’s length', min: 0, max: 1, step: 0.05, show: (v) => `${Math.round(v * 100)} %` },
   { key: 'speed', name: 'Speed', help: 'How fast it comes at us', min: 10, max: 200, step: 5, show: (v) => `${v} m/s` },
-  { key: 'from', name: 'From', help: 'How far in front of us it starts', min: 20, max: 250, step: 5, show: (v) => `${v} m` },
+  { key: 'near', name: 'Nearest', help: 'The nearest to us a kick’s wall starts. Every one starts somewhere else, from here to Furthest', min: 5, max: 250, step: 5, show: (v) => `${v} m` },
+  { key: 'from', name: 'Furthest', help: 'The furthest from us it starts. The same as Nearest: always there', min: 5, max: 250, step: 5, show: (v) => `${v} m` },
   { key: 'reach', name: 'Reach', help: 'How far it comes at velocity 126 before nothing is left, and how wide it is; soft kicks a quarter of that. Only shows when Drowns is large', min: 20, max: 350, step: 5, show: (v) => `${v} m` },
 ];
 
@@ -109,7 +110,8 @@ export const WATER_DIALS: Dial<Surge>[] = [
   { key: 'speed', name: 'Speed', help: 'How fast it rolls towards us', min: 3, max: 40, step: 0.5, show: (v) => `${v.toFixed(1)} m/s` },
   { key: 'width', name: 'Width', help: 'How broad the wave of a very short note is: small is a sharp ridge, large a slow swell', min: 4, max: 50, step: 1, show: (v) => `${v} m` },
   { key: 'hold', name: 'Note length', help: 'How much broader the wave gets for every second of the note', min: 0, max: 60, step: 1, show: (v) => `+${v} m/s` },
-  { key: 'from', name: 'From', help: 'How far in front of us it starts', min: 15, max: 200, step: 5, show: (v) => `${v} m` },
+  { key: 'near', name: 'Nearest', help: 'The nearest to us a wave starts. Every one starts somewhere else, from here to Furthest', min: 5, max: 200, step: 5, show: (v) => `${v} m` },
+  { key: 'from', name: 'Furthest', help: 'The furthest from us it starts. The same as Nearest: always there', min: 5, max: 200, step: 5, show: (v) => `${v} m` },
 ];
 
 export const DIALS: Dial<Sway>[] = [
@@ -120,8 +122,9 @@ export const DIALS: Dial<Sway>[] = [
   { key: 'damping', name: 'Settling', help: 'Low: keeps swinging for long. High: comes to rest at once', min: 0.05, max: 0.95, step: 0.01, show: (v) => v.toFixed(2) },
   { key: 'hold', name: 'Hold', help: 'How much of the note’s length the tree stays leaning. 0 %: length does nothing', min: 0, max: 1.5, step: 0.05, show: (v) => `${Math.round(v * 100)} %` },
   { key: 'lean', name: 'Lean while held', help: 'How far it stays leaning during the note, in percent of the throw', min: 0, max: 1, step: 0.05, show: (v) => `${Math.round(v * 100)} %` },
-  { key: 'speed', name: 'Gust speed', help: 'How fast the gust comes at us through the trees. The far trees are hit on the beat, the near ones when it gets there', min: 20, max: 600, step: 10, show: (v) => `${v} m/s` },
-  { key: 'from', name: 'From', help: 'How far in front of us the gust starts', min: 0, max: 250, step: 5, show: (v) => `${v} m` },
+  { key: 'speed', name: 'Gust speed', help: 'How fast the gust comes at us through the trees. Trees beyond where it starts are hit on the beat, nearer ones when it gets there', min: 20, max: 600, step: 10, show: (v) => `${v} m/s` },
+  { key: 'near', name: 'Nearest', help: 'The nearest to us a gust starts. Every one starts somewhere else, from here to Furthest', min: 5, max: 250, step: 5, show: (v) => `${v} m` },
+  { key: 'from', name: 'Furthest', help: 'The furthest from us it starts. The same as Nearest: always there', min: 5, max: 250, step: 5, show: (v) => `${v} m` },
   { key: 'chaos', name: 'Chaos', help: 'How much every tree goes its own way after the hit: its own speed, settling and direction. 0 %: all together', min: 0, max: 1, step: 0.05, show: (v) => `${Math.round(v * 100)} %` },
 ];
 

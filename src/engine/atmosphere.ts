@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Mood } from './mood';
-import { BLAST, BLAST_SLOTS, FRONT, frontShape, liftAt, LIFTS, PUFFS, SURGE, SURGE_SLOTS, surgeHeight, surgeWidth, SCARE, SCARE_SLOTS, SWAY, swingRates, THROW_SLOTS, WOBBLE, type MusicValues, type Stroke } from './music.ts';
+import { BLAST, BLAST_SLOTS, FRONT, frontShape, liftAt, LIFTS, placeOf, PUFFS, startAt, SURGE, SURGE_SLOTS, surgeHeight, surgeWidth, SCARE, SCARE_SLOTS, SWAY, swingRates, THROW_SLOTS, WOBBLE, type MusicValues, type Reach, type Stroke } from './music.ts';
 import type { Reaction } from './types';
 
 /**
@@ -45,8 +45,10 @@ export const atmosphereUniforms = {
   uPuffs: { value: Array.from({ length: PUFFS }, () => new THREE.Vector4()) },
   /** ...how far each comes (metres), over how many seconds the fog flows back, how clear it is behind, its heading (radians). */
   uPuffShapes: { value: Array.from({ length: PUFFS }, () => new THREE.Vector4(1, 1, 0, 0)) },
-  /** How the walls move (`FRONT` in music.ts): metres a second, metres thick, metres until half of one has drowned, unused. */
-  uFront: { value: new THREE.Vector4(1, 1, 1, 0) },
+  /** ...and how many metres each comes until half of it has drowned. */
+  uPuffFades: { value: new Float32Array(PUFFS).fill(1) },
+  /** How the walls move (`FRONT` in music.ts): metres a second, metres thick, unused, unused. */
+  uFront: { value: new THREE.Vector4(1, 1, 0, 0) },
   /** The kicks that clear the fog from above, newest first: how high it is still foggy (metres), how much of what is above that is gone (0: none). */
   uLifts: { value: Array.from({ length: LIFTS }, () => new THREE.Vector2()) },
   /** The gusts through the trees: where each started (x, z), the way it blows (x, z)... */
@@ -83,7 +85,7 @@ export const musicGLSL = /* glsl */ `
 uniform vec4 uMusic, uReact, uSurges[${SURGE_SLOTS}], uPuffs[${PUFFS}], uPuffShapes[${PUFFS}];
 uniform float uHit, uSurgeWidths[${SURGE_SLOTS}], uThrowAges[${THROW_SLOTS}], uThrowStrengths[${THROW_SLOTS}], uThrowIds[${THROW_SLOTS}], uThrowLengths[${THROW_SLOTS}];
 uniform vec4 uSwing, uBend, uFront, uThrowFrom[${THROW_SLOTS}];
-uniform float uGust;
+uniform float uGust, uPuffFades[${PUFFS}];
 uniform vec2 uLifts[${LIFTS}];
 `;
 
@@ -143,7 +145,7 @@ float roughFresnel(float cosine, float spread){
 
 /**
  * For vertex shaders, after musicGLSL: how far (x, z) the song bends a tree `height` metres tall that stands
- * at `root`, with two random numbers of its own. Each stroke is a gust that starts far in front of the
+ * at `root`, with two random numbers of its own. Each stroke is a gust that starts somewhere in front of the
  * camera and comes at us: a tree is hit when it gets there and bends the way it blows, along the same curve
  * as `swing` in music.ts, and sideways, which starts from nothing and is another for every stroke.
  */
@@ -301,7 +303,7 @@ vec3 haze(vec3 color, vec3 ray){
   }
   float amount = uFogDensity * exp(-(eye.y - uFogBase) * uFogFalloff) * path;
   vec3 end = eye + ray;
-  // Walls: each kick drives one at us from far ahead, straight along its heading with a slight bow. What is
+  // Walls: each kick drives one at us from somewhere ahead, straight along its heading with a slight bow. What is
   // behind it is seen through it; where it has been the fog is thin, and flows back. It is strongest where it
   // starts, on the beat, and drowns in the fog as it comes: thinner, wider and softer the nearer it gets.
   float thin = 0., bunched = 0., wall = 0.;
@@ -314,10 +316,10 @@ vec3 haze(vec3 color, vec3 ray){
     vec2 to = end.xz - puff.xy, from = eye.xz - puff.xy;
     float across = dot(to, side);
     float uneven = sin(across * .07 + shape.w * 9. + puff.z) + .6 * sin(across * .17 - puff.z * 1.7);
-    float come = puff.z * uFront.x, thick = uFront.y * (1. + .5 * come / uFront.z);
+    float come = puff.z * uFront.x, fade = uPuffFades[k], thick = uFront.y * (1. + .5 * come / fade);
     float front = come + uneven * uFront.y * .25;
     float there = dot(to, go) + across * across / 640., here = dot(from, go);
-    float alive = exp2(-come / uFront.z) * (1. - smoothstep(shape.x * .6, shape.x, come));
+    float alive = exp2(-come / fade) * (1. - smoothstep(shape.x * .6, shape.x, come));
     // Where the ray meets the wall: only what is behind it, and only while it is still in front of us.
     float meet = clamp((here - front) / max(here - there, 1.), 0., 1.);
     float high = eye.y + ray.y * meet - uFogBase;
@@ -325,7 +327,7 @@ vec3 haze(vec3 color, vec3 ray){
     wall += puff.w * alive * smoothstep(-.5, .5, (front - there) / thick) * smoothstep(-.3, .7, (here - front) / thick)
       * exp(-max(high, 0.) * uFogFalloff * 1.5 - wide * wide);
     float past = front - there;
-    float swept = exp2(-max(there, 0.) / uFront.z) * smoothstep(0., thick, past) * (1. - smoothstep(0., shape.y, past / uFront.x)) * smoothstep(-40., 0., there)
+    float swept = exp2(-max(there, 0.) / fade) * smoothstep(0., thick, past) * (1. - smoothstep(0., shape.y, past / uFront.x)) * smoothstep(-40., 0., there)
       * (1. - smoothstep(shape.x * .6, shape.x, there)) * exp(-across * across / (shape.x * shape.x));
     thin += swept * shape.z;
     float edge = exp(-past * past / (thick * thick)) * alive;
@@ -412,15 +414,21 @@ interface Start {
   /** The way the camera looked, on the ground. */
   ax: number;
   az: number;
+  /** How far ahead of there it starts, metres. */
+  far: number;
   age: number;
 }
 const starts = new Map<string, Start>();
+/** Where the last strike of each drum started, between near and far. */
+const places = new Map<Reach, number>();
 
 /**
- * Where the camera stood and looked when a stroke was first heard. Whatever the stroke sends at us comes
- * from ahead of there, and keeps its way through the world however the camera moves on.
+ * Where the camera stood and looked when a stroke was first heard, and how far ahead of there it starts
+ * (`reach`: another distance each time). Whatever the stroke sends at us comes from there, and keeps its
+ * way through the world however the camera moves on.
  */
-function startOf(key: string, age: number, camera?: THREE.Camera): Start {
+function startOf(index: number, { id, age }: Stroke, reach: Reach, camera?: THREE.Camera): Start {
+  const key = `${index}:${id}`;
   const known = starts.get(key);
   // Younger than last time: the same stroke heard again, so it starts anew.
   if (known && age >= known.age - 0.05) {
@@ -432,7 +440,9 @@ function startOf(key: string, age: number, camera?: THREE.Camera): Start {
   ahead.y = 0;
   if (ahead.lengthSq() < 1e-6) ahead.set(0, 0, -1);
   ahead.normalize();
-  const start = { x: camera?.position.x ?? 0, z: camera?.position.z ?? 0, ax: ahead.x, az: ahead.z, age };
+  const place = placeOf(id, places.get(reach));
+  places.set(reach, place);
+  const start = { x: camera?.position.x ?? 0, z: camera?.position.z ?? 0, ax: ahead.x, az: ahead.z, far: startAt(place, reach), age };
   starts.delete(key);
   starts.set(key, start);
   // The oldest goes; far fewer than this are ever under way.
@@ -461,10 +471,11 @@ export function applyMusic(music: MusicValues, react: Reaction | undefined, stil
       u.uPuffs.value[k].set(0, 0, 0, 0);
       continue;
     }
-    const s = startOf(`${music.index}:${puff.id}`, puff.age, camera);
-    const shape = frontShape(puff.strength);
-    u.uPuffs.value[k].set(s.x + s.ax * FRONT.from, s.z + s.az * FRONT.from, puff.age, shape.wall * fog);
+    const s = startOf(music.index, puff, FRONT, camera);
+    const shape = frontShape(puff.strength, s.far);
+    u.uPuffs.value[k].set(s.x + s.ax * s.far, s.z + s.az * s.far, puff.age, shape.wall * fog);
     u.uPuffShapes.value[k].set(shape.reach, puff.settle, shape.clear * fog, Math.atan2(-s.az, -s.ax));
+    u.uPuffFades.value[k] = shape.fade;
   }
   u.uLifts.value.forEach((to, k) => {
     const lift = fog ? music.lifts[k] : undefined;
@@ -472,7 +483,7 @@ export function applyMusic(music: MusicValues, react: Reaction | undefined, stil
     const { ceiling, open } = liftAt(lift.age, lift.settle);
     to.set((camera?.position.y ?? 0) + ceiling / u.uFogFalloff.value, Math.min(1, open * lift.strength * fog));
   });
-  u.uFront.value.set(FRONT.speed, FRONT.thick, FRONT.fade, 0);
+  u.uFront.value.set(FRONT.speed, FRONT.thick, 0, 0);
   u.uGust.value = SWAY.speed;
   for (let k = 0; k < THROW_SLOTS; k++) {
     const stroke = motion ? music.throws[k] : undefined;
@@ -481,17 +492,17 @@ export function applyMusic(music: MusicValues, react: Reaction | undefined, stil
     u.uThrowIds.value[k] = stroke?.id ?? 0;
     u.uThrowLengths.value[k] = stroke?.length ?? 0;
     if (!stroke) continue;
-    const s = startOf(`${music.index}:${stroke.id}`, stroke.age, camera);
-    u.uThrowFrom.value[k].set(s.x + s.ax * SWAY.from, s.z + s.az * SWAY.from, -s.ax, -s.az);
+    const s = startOf(music.index, stroke, SWAY, camera);
+    u.uThrowFrom.value[k].set(s.x + s.ax * s.far, s.z + s.az * s.far, -s.ax, -s.az);
   }
   const put = (to: THREE.Vector4, stroke: Stroke | undefined) =>
     stroke && motion ? to.set(stroke.age, stroke.strength * motion, stroke.id, stroke.settle) : to.set(99, 0, 0, 1);
   u.uSurges.value.forEach((to, k) => {
     const stroke = motion ? music.surges[k] : undefined;
     if (!stroke) return void to.set(0, 0, 0, 0);
-    const s = startOf(`${music.index}:${stroke.id}`, stroke.age, camera);
-    const far = SURGE.from + SURGE_BOW;
-    to.set(s.x + s.ax * far, s.z + s.az * far, SURGE_BOW + stroke.age * SURGE.speed, surgeHeight(stroke.age, stroke.strength) * motion);
+    const s = startOf(music.index, stroke, SURGE, camera);
+    const far = s.far + SURGE_BOW;
+    to.set(s.x + s.ax * far, s.z + s.az * far, SURGE_BOW + stroke.age * SURGE.speed, surgeHeight(stroke.age, stroke.strength, s.far) * motion);
     u.uSurgeWidths.value[k] = surgeWidth(stroke.length);
   });
   u.uScares.value.forEach((to, k) => put(to, music.scares[k]));

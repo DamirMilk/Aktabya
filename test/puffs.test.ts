@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { applyMusic, atmosphereUniforms } from '../src/engine/atmosphere.ts';
-import { decode, faded, FRONT, frontEnd, frontShape, LIFT, liftAt, LIFTS, liftsAt, PUFFS, puffsAt, SILENT, stilled, SWAY, valuesAt } from '../src/engine/music.ts';
+import { decode, faded, FRONT, frontEnd, frontShape, LIFT, liftAt, LIFTS, liftsAt, placeOf, PUFFS, puffsAt, SILENT, startAt, stilled, SURGE, SWAY, valuesAt } from '../src/engine/music.ts';
 
 const song = decode({
   version: 2, seconds: 30, rate: 20, energy: '', swell: '', low: '', air: '', hits: [], quakes: [],
@@ -21,15 +21,16 @@ test('each kick sends a wall of fog that lasts until it has come its way and the
   assert.ok(Math.abs(puffsAt(song, 5.1)[0].strength - 0.9) < 1e-6, 'as strong as its velocity');
 });
 
-test('a wall starts far in front of the camera, comes at it, and keeps its way', () => {
+test('a wall starts somewhere in front of the camera, comes at it, and keeps its way', () => {
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(100, 10, 200);
   camera.lookAt(100, 10, 0); // looking along -z
   const music = { ...valuesAt(song, 0, 1.05), index: 0 };
   applyMusic(music, { fog: 1, motion: 1 }, false, camera);
   const puff = atmosphereUniforms.uPuffs.value[0].clone();
-  assert.ok(Math.abs(puff.w - frontShape(0.99).wall) < 1e-6, 'as dense as the strike');
-  assert.ok(Math.abs(puff.x - 100) < 1e-6 && Math.abs(puff.y - (200 - FRONT.from)) < 1e-6, 'straight ahead');
+  const far = 200 - puff.y;
+  assert.ok(Math.abs(puff.x - 100) < 1e-6 && far >= FRONT.near && far <= FRONT.from, `straight ahead, ${far} m`);
+  assert.ok(Math.abs(puff.w - frontShape(0.99, far).wall) < 1e-6, 'as dense as the strike, by where it starts');
   const heading = atmosphereUniforms.uPuffShapes.value[0].w;
   assert.ok(Math.abs(Math.cos(heading)) < 1e-6 && Math.sin(heading) > 0.999, 'towards the camera');
   camera.lookAt(0, 10, 200); // turned away
@@ -48,32 +49,58 @@ test('no puffs without fog strength, or with reduced motion', () => {
   assert.equal(atmosphereUniforms.uPuffs.value[0].w, 0);
 });
 
+test('every strike starts somewhere else, near, middle and far as often, never twice in a row at the same place', () => {
+  const places: number[] = [];
+  for (let id = 0; id < 600; id++) places.push(placeOf(id, places.at(-1)));
+  for (const part of [FRONT, SWAY, SURGE]) {
+    const metres = places.map((p) => startAt(p, part));
+    assert.ok(Math.min(...metres) >= part.near && Math.max(...metres) <= part.from);
+    assert.ok(Math.min(...metres) < part.near * 1.05 && Math.max(...metres) > part.from * 0.95, 'all of the way is used');
+  }
+  for (const third of [0, 1, 2]) {
+    const share = places.filter((p) => Math.floor(p * 3) === third).length / places.length;
+    assert.ok(share > 0.27 && share < 0.4, `${share} of them in third ${third}`);
+  }
+  places.slice(1).forEach((p, i) => assert.ok(Math.abs(p - places[i]) >= 0.25 - 1e-9, `strike ${i + 1} where ${i} was`));
+  assert.equal(placeOf(7), placeOf(7), 'the same strike heard again starts where it did');
+});
+
 test('a wall drowns on its way, so each strike outshines what is left of the one before', () => {
   applyMusic({ ...valuesAt(song, 0, 1.05), index: 0 }, { fog: 1, motion: 1 }, false);
-  const [speed, , fade] = atmosphereUniforms.uFront.value.toArray();
-  assert.deepEqual([speed, fade], [FRONT.speed, FRONT.fade]);
+  assert.equal(atmosphereUniforms.uFront.value.x, FRONT.speed);
+  const fade = atmosphereUniforms.uPuffFades.value[0];
+  assert.ok(fade <= FRONT.fade && fade >= FRONT.fade * Math.sqrt(FRONT.near / FRONT.from) - 1e-6);
   // What haze leaves of a wall. Nearer it covers more of the picture, up to three times as much, so a tenth
   // left is a third to the eye. Hungry Soil's kicks come in pairs 0.73 s apart.
-  const left = (seconds: number) => 0.5 ** ((speed * seconds) / fade);
-  assert.ok(left(0.73) < 0.12, `${left(0.73)} left when the next one strikes`);
-  assert.ok(left(FRONT.from / speed) < 0.01, 'nothing to see of it where we are');
+  const left = (metres: number, start: number) => 0.5 ** (metres / frontShape(0.65, start).fade);
+  for (const start of [FRONT.near, 50, FRONT.from]) {
+    assert.ok(left(FRONT.speed * 0.73, start) < 0.1, `from ${start} m, ${left(FRONT.speed * 0.73, start)} left when the next one strikes`);
+    assert.ok(left(start, start) < 0.05, 'next to nothing of it where we are');
+  }
+});
+
+test('a wall that starts nearer is thinner: velocity says how hard a kick is, not the place', () => {
+  const [near, far] = [frontShape(0.65, FRONT.near), frontShape(0.65, FRONT.from)];
+  assert.ok(Math.abs(near.wall / far.wall - FRONT.near / FRONT.from) < 1e-9);
+  assert.ok(near.clear < far.clear && near.fade < far.fade);
+  assert.equal(far.wall, frontShape(0.65).wall);
 });
 
 test('soft kicks are smaller than hard ones', () => {
-  assert.ok(frontShape(76 / 127).reach < 0.7 * FRONT.from);
+  assert.ok(frontShape(76 / 127).reach < 0.5 * frontShape(1).reach);
   assert.ok(frontShape(1).reach > frontShape(100 / 127).reach);
   assert.equal(frontShape(1).clear, FRONT.clear);
   assert.ok(frontShape(100 / 127).wall > frontShape(50 / 127).wall);
 });
 
-test('a snare is a gust from far ahead that blows at the camera', () => {
+test('a snare is a gust from somewhere ahead that blows at the camera', () => {
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(10, 5, 20);
   camera.lookAt(10, 5, -100);
   const gust = decode({ version: 2, seconds: 30, rate: 20, energy: '', swell: '', low: '', air: '', hits: [], quakes: [], kicks: [], snares: [[1, 1]] });
   applyMusic({ ...valuesAt(gust, 0, 1.05), index: 7 }, { fog: 1, motion: 1 }, false, camera);
   const [x, z, bx, bz] = atmosphereUniforms.uThrowFrom.value[0].toArray();
-  assert.ok(Math.abs(x - 10) < 1e-6 && Math.abs(z - (20 - SWAY.from)) < 1e-6);
+  assert.ok(Math.abs(x - 10) < 1e-6 && 20 - z >= SWAY.near && 20 - z <= SWAY.from);
   assert.ok(Math.abs(bx) < 1e-6 && Math.abs(bz - 1) < 1e-6);
 });
 

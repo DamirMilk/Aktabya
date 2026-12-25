@@ -45,8 +45,8 @@ export const atmosphereUniforms = {
   uPuffs: { value: Array.from({ length: PUFFS }, () => new THREE.Vector4()) },
   /** ...how far each comes (metres), over how many seconds the fog flows back, how clear it is behind, its heading (radians). */
   uPuffShapes: { value: Array.from({ length: PUFFS }, () => new THREE.Vector4(1, 1, 0, 0)) },
-  /** How the walls move (`FRONT` in music.ts): metres a second, metres thick, unused, unused. */
-  uFront: { value: new THREE.Vector4(1, 1, 0, 0) },
+  /** How the walls move (`FRONT` in music.ts): metres a second, metres thick, metres until half of one has drowned, unused. */
+  uFront: { value: new THREE.Vector4(1, 1, 1, 0) },
   /** The gusts through the trees: where each started (x, z), the way it blows (x, z)... */
   uThrowFrom: { value: Array.from({ length: THROW_SLOTS }, () => new THREE.Vector4(0, 0, 0, 1)) },
   /** ...how fast, metres a second. */
@@ -286,7 +286,8 @@ vec3 haze(vec3 color, vec3 ray){
   float amount = uFogDensity * exp(-(eye.y - uFogBase) * uFogFalloff) * path;
   vec3 end = eye + ray;
   // Walls: each kick drives one at us from far ahead, straight along its heading with a slight bow. What is
-  // behind it is seen through it; where it has been the fog is thin, and flows back.
+  // behind it is seen through it; where it has been the fog is thin, and flows back. It is strongest where it
+  // starts, on the beat, and drowns in the fog as it comes: thinner, wider and softer the nearer it gets.
   float thin = 0., bunched = 0., wall = 0.;
   vec2 pushed = vec2(0.);
   for (int k = 0; k < ${PUFFS}; k++) {
@@ -297,20 +298,21 @@ vec3 haze(vec3 color, vec3 ray){
     vec2 to = end.xz - puff.xy, from = eye.xz - puff.xy;
     float across = dot(to, side);
     float uneven = sin(across * .07 + shape.w * 9. + puff.z) + .6 * sin(across * .17 - puff.z * 1.7);
-    float front = puff.z * uFront.x + uneven * uFront.y * .25;
+    float come = puff.z * uFront.x, thick = uFront.y * (1. + .5 * come / uFront.z);
+    float front = come + uneven * uFront.y * .25;
     float there = dot(to, go) + across * across / 640., here = dot(from, go);
-    float alive = 1. - smoothstep(shape.x * .6, shape.x, puff.z * uFront.x);
+    float alive = exp2(-come / uFront.z) * (1. - smoothstep(shape.x * .6, shape.x, come));
     // Where the ray meets the wall: only what is behind it, and only while it is still in front of us.
     float meet = clamp((here - front) / max(here - there, 1.), 0., 1.);
     float high = eye.y + ray.y * meet - uFogBase;
     float wide = dot(from + ray.xz * meet, side) / (shape.x * .7);
-    wall += puff.w * alive * smoothstep(-.5, .5, (front - there) / uFront.y) * smoothstep(-.3, .7, (here - front) / uFront.y)
+    wall += puff.w * alive * smoothstep(-.5, .5, (front - there) / thick) * smoothstep(-.3, .7, (here - front) / thick)
       * exp(-max(high, 0.) * uFogFalloff * 1.5 - wide * wide);
     float past = front - there;
-    float swept = smoothstep(0., uFront.y, past) * (1. - smoothstep(0., shape.y, past / uFront.x)) * smoothstep(-40., 0., there)
+    float swept = exp2(-max(there, 0.) / uFront.z) * smoothstep(0., thick, past) * (1. - smoothstep(0., shape.y, past / uFront.x)) * smoothstep(-40., 0., there)
       * (1. - smoothstep(shape.x * .6, shape.x, there)) * exp(-across * across / (shape.x * shape.x));
     thin += swept * shape.z;
-    float edge = exp(-past * past / (uFront.y * uFront.y)) * alive;
+    float edge = exp(-past * past / (thick * thick)) * alive;
     bunched += edge * puff.w;
     pushed += go * edge * uFront.y * 2.;
   }
@@ -448,7 +450,7 @@ export function applyMusic(music: MusicValues, react: Reaction | undefined, stil
     u.uPuffs.value[k].set(s.x + s.ax * FRONT.from, s.z + s.az * FRONT.from, puff.age, shape.wall * fog);
     u.uPuffShapes.value[k].set(shape.reach, puff.settle, shape.clear * fog, Math.atan2(-s.az, -s.ax));
   }
-  u.uFront.value.set(FRONT.speed, FRONT.thick, 0, 0);
+  u.uFront.value.set(FRONT.speed, FRONT.thick, FRONT.fade, 0);
   u.uGust.value = SWAY.speed;
   for (let k = 0; k < THROW_SLOTS; k++) {
     const stroke = motion ? music.throws[k] : undefined;

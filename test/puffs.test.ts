@@ -48,9 +48,20 @@ test('no puffs without fog strength, or with reduced motion', () => {
   assert.equal(atmosphereUniforms.uPuffs.value[0].w, 0);
 });
 
-test('soft kicks die on the way, the hardest hit us', () => {
+test('a wall drowns on its way, so each strike outshines what is left of the one before', () => {
+  applyMusic({ ...valuesAt(song, 0, 1.05), index: 0 }, { fog: 1, motion: 1 }, false);
+  const [speed, , fade] = atmosphereUniforms.uFront.value.toArray();
+  assert.deepEqual([speed, fade], [FRONT.speed, FRONT.fade]);
+  // What haze leaves of a wall. Nearer it covers more of the picture, up to three times as much, so a tenth
+  // left is a third to the eye. Hungry Soil's kicks come in pairs 0.73 s apart.
+  const left = (seconds: number) => 0.5 ** ((speed * seconds) / fade);
+  assert.ok(left(0.73) < 0.12, `${left(0.73)} left when the next one strikes`);
+  assert.ok(left(FRONT.from / speed) < 0.01, 'nothing to see of it where we are');
+});
+
+test('soft kicks are smaller than hard ones', () => {
   assert.ok(frontShape(76 / 127).reach < 0.7 * FRONT.from);
-  assert.ok(frontShape(1).reach > FRONT.from);
+  assert.ok(frontShape(1).reach > frontShape(100 / 127).reach);
   assert.equal(frontShape(1).clear, FRONT.clear);
   assert.ok(frontShape(100 / 127).wall > frontShape(50 / 127).wall);
 });

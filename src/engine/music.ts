@@ -210,29 +210,35 @@ export const settleOf = (length: number | undefined) =>
   length === undefined || !(length > 0) ? FOG_SETTLE : Math.min(FOG_SLOWEST, Math.max(FOG_QUICKEST, length * FOG_LENGTH));
 
 /**
- * How the fog answers a kick: a wall of it starts far in front of the camera and rolls at us; behind it
- * the air is swept clear, until the fog flows back over the kick's settling time (`settleOf`).
+ * How the fog answers a kick: a wall of it stands up far in front of the camera, on the beat, and rolls at us,
+ * drowning in the fog as it comes; behind it the air is swept clear, less the nearer, until the fog flows back
+ * over the kick's settling time (`settleOf`).
  */
 export interface Front {
   /** How far in front of the camera it starts, metres. */
   from: number;
   /** Metres a second it comes. */
   speed: number;
-  /** How far a strike of strength 1 comes before it dies, metres; more than `from` and it hits us. */
+  /** How far a strike of strength 1 comes before nothing of it is left, metres (`fade` has taken nearly all of it long before), and how wide it is. */
   reach: number;
-  /** How dense the wall is at strength 1: 0 nothing, 1 hides most of what is behind it, 3 all. */
+  /** How dense the wall is at strength 1, where it starts: 0 nothing, 1 hides most of what is behind it, 3 all. */
   wall: number;
-  /** How thick it is, metres. */
+  /** Metres it comes until half of it has drowned in the fog around it (then half of that, and so on). */
+  fade: number;
+  /** How thick it is where it starts, metres; it spreads as it drowns. */
   thick: number;
   /** How much of the fog is gone behind it at strength 1, 0 to 1. */
   clear: number;
 }
 
-/** Tried in the sandbox, like SWAY. */
-export const FRONT: Front = { from: 110, speed: 45, reach: 170, wall: 1.2, thick: 14, clear: 0.8 };
+/**
+ * Tried in the sandbox, like SWAY. `fade` is what keeps the fog on the rhythm: the nearer a wall is, the more
+ * of the picture it covers, so one that kept its strength outshone the strikes after it (Damir, 2026-12-25).
+ */
+export const FRONT: Front = { from: 110, speed: 45, reach: 170, wall: 1.2, fade: 10, thick: 14, clear: 0.8 };
 /** How far the softest strike comes, as a share of the hardest. */
 const FRONT_SOFT = 0.25;
-/** What a stroke's strength is raised to: soft kicks stay small, only the hardest reach us. */
+/** What a stroke's strength is raised to: soft kicks stay small. */
 const FRONT_STEEP = 3;
 
 /** One strike's wall by its strength (velocity, 0 to 1): how far it comes, how dense it is, how clear behind it. */

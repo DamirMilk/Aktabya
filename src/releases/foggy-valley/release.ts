@@ -30,8 +30,9 @@ export default defineRelease({
   pace: 0.85,
 
   sound: { ambience: 'wind' },
-  // While a song plays: everything comes from far ahead at us, against us. The kick drives a
-  // wall of fog, the snare a gust through the pines, the ride a wave; the crash sends the birds up.
+  // While a song plays: everything comes from ahead at us, against us, each strike from another distance.
+  // The kick drives a wall of fog, the snare a gust through the pines, the ride a wave; the crash sends
+  // the birds up.
   react: { fog: 1, motion: 1 },
   scene: () => import('./Scene'),
 });

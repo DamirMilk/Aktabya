@@ -100,7 +100,7 @@ Import from `src/kit`:
 - **Ground and water:** `Terrain` (one piece), `TerrainSquare` (400 m squares, for big worlds; what stands on it goes inside), `Lake` (a lake or river: wind ripples, the banks mirrored, small waves breaking on them; give it `flow` and `obstacles` and it runs round rocks, logs and piers, and foams round them), `Water` (a sea to the horizon), `WhiteWater` (a weir, rapids, a stream; `over` when it lies on a lake), `Waterfall`.
 - **Growing things:** `Pines`, `Ferns`, `Reeds` (`heads={0}` for tufts of grass), `Logs` (fallen trunks, or cut wood with `kind="cut"`).
 - **Stone:** `Rocks`, `Walls` (drystone walls along a line), `Cairns`.
-- **Air and light:** `Mist`, `FlowingFog` (fog pouring over the ground), `CloudSea`, `LightShafts`, `Smoke`, `Particles`, `Glow` (a lit window or lamp), `Birds`, `Crows` (sitting where you put them until a crash sends them up), `Planet`.
+- **Air and light:** `Mist`, `FlowingFog` (fog pouring over the ground), `CloudSea`, `LightShafts`, `Smoke`, `Particles`, `Glow` (a lit window or lamp), `Birds`, `Crows` (sitting where you put them, each living its own life, until a crash sends them up; `flat` for one on a wall), `Planet`.
 - **Placing and moving:** `Scatter` with `useSpots` for many copies of anything, `Spin` to turn something (a mill wheel), `Boat`, `Lantern` (a burning storm lantern, on a pole or not; a real light).
 - **Big worlds:** `Zone` builds a part of the world only while the camera is near, `Within` stops drawing what the fog hides.
 

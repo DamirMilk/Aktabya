@@ -150,7 +150,8 @@ export function TerrainSquare({ reach = 600, children, ...ground }: SquareProps)
   );
 }
 
-function useGroundMaterial(grain: number, bump: number): THREE.Material {
+/** The ground's own material, for a patch laid on it that has to look like the same ground. Colours come from the points. */
+export function useGroundMaterial(grain: number, bump: number): THREE.Material {
   const material = useMemo(() => {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
     m.onBeforeCompile = (shader) => {

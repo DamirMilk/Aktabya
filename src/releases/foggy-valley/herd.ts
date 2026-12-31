@@ -9,9 +9,20 @@ type Vec3 = [number, number, number];
 /** Drystone walls, each a line of points on the map. */
 export const WALLS: [number, number][][] = [
   [[24, -846], [40, -852], [58, -850], [78, -858]],
-  [[40, -852], [44, -880], [40, -910], [44, -945], [40, -985]],
-  [[44, -945], [64, -948], [86, -940]],
+  [[40, -852], [44, -880], [40, -910]],
   [[-30, -870], [-46, -900], [-50, -940]],
+];
+
+/** The graveyard's corner towards the meadow, open: the way in. */
+export const GATE: [number, number] = [44.6, -945.9];
+
+/**
+ * The walls round the graveyard (stop 6, zones/Graveyard.tsx): from one side of the gate all the way round
+ * to the other, then the one that goes on from the meadow's wall and keeps the sheep out.
+ */
+export const GRAVEYARD_WALLS: [number, number][][] = [
+  [[45.9, -945.2], [64, -948], [86, -940], [89, -964], [86, -989], [62, -992], [40, -985], [43.7, -947.4]],
+  [[40, -910], [44.5, -926], [57, -946.6]],
 ];
 
 /**
@@ -33,7 +44,7 @@ export const STILL_SHARE = 0.35;
 /** Metres from a point to the nearest wall's line. */
 export function toWall(x: number, z: number): number {
   let best = Infinity;
-  for (const path of WALLS) {
+  for (const path of [...WALLS, ...GRAVEYARD_WALLS]) {
     for (let i = 0; i < path.length - 1; i++) {
       const [ax, az] = path[i];
       const [bx, bz] = path[i + 1];

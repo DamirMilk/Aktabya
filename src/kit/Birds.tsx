@@ -68,7 +68,7 @@ export function Birds({ count = 14, center, radius = 60, color = '#101312', size
           // Flap for a while, then glide.
           float effort = max(smoothstep(-.3, .5, sin(uTime * .35 + seed.z * 30.)), panic);
           vec3 spin; float jolt;
-          vec3 shove = blown(uCenter + at, seed.xy, spin, jolt);
+          vec3 shove = blown(uCenter + at, seed.xy, 0., spin, jolt);
           p.y += abs(p.x) * jolt * .9;
           p.y += abs(p.x) * sin(uTime * (7. + 3. * seed.w) + seed.y * 40. + beats - abs(p.x) * 1.2) * (.6 + .3 * panic) * effort + abs(p.x) * .12;
           p = thrown(p, spin) * uSize;

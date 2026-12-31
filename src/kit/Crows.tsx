@@ -143,7 +143,7 @@ const float = (x: number) => x.toFixed(4);
 /**
  * Crows that sit where you put them, each living its own life (`crowLife.ts`): looking about, preening,
  * calling, shuffling their wings. A crash in the song (`react.motion`, `SCARE` in engine/music.ts) sends
- * them up: each is blown off its perch, tumbles, flies one wide round of its own and lands where it sat.
+ * them up: each bolts in a direction of its own, tumbling and darting about in fright, and lands where it sat.
  * Every further crash knocks those in the air off their course again. One draw call; the lives are a few
  * numbers a crow, the rest is on the graphics card. With reduced motion each holds a pose of its own.
  */
@@ -193,29 +193,35 @@ export function Crows({ perches, color = '#0c0e0e', size = 0.7, seed = 1 }: Prop
         uniform float uSize, uTime;
         varying vec3 vRay;
         ${scareGLSL}
-        // Where it is, ahead seconds from now, against its perch: one round for every crash, leaving and
-        // landing the way it looks. air: how far its wings are open, turn: which way it leans.
-        vec3 flight(float ahead, vec3 look, vec3 side, out float air, out float panic, out float turn){
+        // Where it is, ahead seconds from now, against its perch: for every crash one round that starts off in a
+        // direction of its own, any at all, and on it frightened darts to the sides, up and down that fade as it
+        // calms down. air: how far its wings are open.
+        vec3 flight(float ahead, out float air, out float panic){
           vec3 at = vec3(0.);
-          air = 0.; panic = 0.; turn = 0.;
+          air = 0.; panic = 0.;
           for (int k = 0; k < uScares.length(); k++) {
             vec4 s = uScares[k];
             float back = s.w * (.8 + .2 * scareRandom(s.z, own, 0.));
             float age = s.x + ahead;
             if (s.x > 90. || s.y <= 0. || age >= back) continue;
+            float angle = 6.28319 * scareRandom(s.z, own, 4.);
+            vec3 off = vec3(sin(angle), 0., cos(angle)), side = vec3(off.z, 0., -off.x);
             // Up to speed in .35 s, slowing over the last 1.4 s.
             float way = back - .875;
             float gone = age < .35 ? age * age / .7 : age < back - 1.4 ? age - .175 : way - (back - age) * (back - age) / 2.8;
             float round = 6.28319 * gone / way;
             float hard = .6 + .4 * s.y;
-            float r = back * (.6 + .5 * scareRandom(s.z, own, 1.)) * hard;
+            float r = back * (.45 + .75 * scareRandom(s.z, own, 1.)) * hard;
             float hand = scareRandom(s.z, own, 2.) > .5 ? 1. : -1.;
             float up = (1. - (1. + age / .45) * exp(-age / .45)) * (1. - smoothstep(back - 3.2, back, age));
-            at += (look * sin(round) + side * hand * (1. - cos(round))) * r + vec3(0., (3. + 4. * scareRandom(s.z, own, 3.)) * hard * up, 0.);
-            float open = smoothstep(0., .09, age) * (1. - smoothstep(back - .3, back, age));
-            air = max(air, open);
-            turn += hand * open;
-            panic = max(panic, exp(-age / 2.));
+            at += (off * sin(round) + side * hand * (1. - cos(round))) * r + vec3(0., (2.5 + 5. * scareRandom(s.z, own, 3.)) * hard * up, 0.);
+            // No two dart alike: each has its own pace and moment for every way it can go.
+            vec3 r1 = vec3(scareRandom(s.z, own, 8.), scareRandom(s.z, own, 9.), scareRandom(s.z, own, 10.));
+            vec3 darts = sin(age * (1.8 + 2.2 * r1) + 40. * r1.yzx) + .4 * sin(age * (4.5 + 3. * r1.zxy) + 60. * r1);
+            float wild = (1. - exp(-age * age / .3)) * (.2 + .8 * exp(-age / 3.5)) * (1. - smoothstep(back - 3., back - .9, age));
+            at += wild * hard * (side * darts.x * 2.4 + off * darts.y * 1.8 + vec3(0., darts.z * .9, 0.));
+            air = max(air, smoothstep(0., .09, age) * (1. - smoothstep(back - .3, back, age)));
+            panic = max(panic, exp(-age / 3.));
           }
           return at / (1. + length(at) / 90.);
         }
@@ -285,21 +291,24 @@ export function Crows({ perches, color = '#0c0e0e', size = 0.7, seed = 1 }: Prop
         }
         void main(){
           vec3 look = vec3(sin(perch.w), 0., cos(perch.w)), side = vec3(look.z, 0., -look.x);
-          float air, panic, turn, a, b, c;
-          vec3 at = flight(0., look, side, air, panic, turn);
-          vec3 going = (flight(.05, look, side, a, b, c) - at) / .05;
+          float air, panic, a, b;
+          vec3 at = flight(0., air, panic), soon = flight(.05, a, b);
+          vec3 going = (soon - at) / .05, then = (flight(.1, a, b) - soon) / .05;
 
           vec3 spin; float jolt;
-          vec3 shove = blown(perch.xyz + at, own, spin, jolt);
+          vec3 shove = blown(perch.xyz + at, own, 1., spin, jolt);
 
           vec3 p = facing(body.y * (1. - air), 0., 0.) * posed(air, panic, jolt);
           p = thrown(p - vec3(0., .2, 0.), spin) + vec3(0., .2, 0.);
           p *= uSize * (.88 + .24 * own.y);
 
-          vec3 forward = normalize(going + look * 1.5);
+          // It turns from the way it sat to the way it flies as it gets going, and leans into its turns.
+          float pace = length(going.xz);
+          float heading = atan(dot(going, side), dot(going, look) + 1e-5) * smoothstep(.3, 2.5, pace);
+          vec3 forward = normalize((look * cos(heading) + side * sin(heading)) * max(pace, 1.5) + vec3(0., going.y * .7, 0.));
           vec3 right = normalize(vec3(forward.z, 0., -forward.x) + 1e-5);
           vec3 up = cross(forward, right);
-          float lean = clamp(turn, -1., 1.) * .55;
+          float lean = clamp(dot(then - going, right) * 1.6, -1., 1.) * .9 * air;
           vec3 w = perch.xyz + at + shove + (right * cos(lean) - up * sin(lean)) * p.x + (up * cos(lean) + right * sin(lean)) * p.y + forward * p.z;
           vRay = w - cameraPosition;
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);

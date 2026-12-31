@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { installAtmosphere } from '../engine/atmosphere';
 import { installFreeCamera } from '../engine/freeCamera';
@@ -74,7 +74,7 @@ const saved = (): Saved => {
 const same = <T extends object>(a: T, b: T) => (Object.keys(b) as (keyof T)[]).every((key) => Math.abs(Number(a[key]) - Number(b[key])) < 1e-6);
 
 /** One drum's sliders, and the way back to the site's own numbers. */
-function Dials<T extends { [K in keyof T]: number }>({ name, dials, value, site, onChange }: { name: string; dials: Dial<T>[]; value: T; site: T; onChange: (value: T) => void }) {
+function Dials<T extends { [K in keyof T]: number }>({ name, dials, value, site, onChange, children }: { name: string; dials: Dial<T>[]; value: T; site: T; onChange: (value: T) => void; children: ReactNode }) {
   return (
     <>
       <div className="dials">
@@ -92,6 +92,7 @@ function Dials<T extends { [K in keyof T]: number }>({ name, dials, value, site,
         <button aria-pressed={same(value, site)} onClick={() => onChange(site)}>
           Saved settings
         </button>
+        {children}
       </div>
     </>
   );
@@ -187,6 +188,8 @@ export function Sandbox() {
     setTimeout(() => setCopied(false), 1500);
   };
 
+  const copyButton = <button onClick={() => void copy()}>{copied ? 'Copied' : 'Copy notes and settings'}</button>;
+
   return (
     <div className="sandbox">
       <div className="stage" aria-hidden="true">
@@ -281,15 +284,22 @@ export function Sandbox() {
           )}
         </div>
 
-        {picked === 'kick' && <Dials name="Fog" dials={FOG_DIALS} value={front} site={SITE_FOG} onChange={(front) => change({ front })} />}
-        {picked === 'snare' && <Dials name="Trees" dials={DIALS} value={sway} site={SITE} onChange={(sway) => change({ sway })} />}
-        {picked === 'ride' && <Dials name="Water" dials={WATER_DIALS} value={surge} site={SITE_WATER} onChange={(surge) => change({ surge })} />}
-        <div className="row">
-          <span className="gap" />
-          <button className="copy" onClick={() => void copy()}>
-            {copied ? 'Copied' : 'Copy notes and settings'}
-          </button>
-        </div>
+        {picked === 'kick' && (
+          <Dials name="Fog" dials={FOG_DIALS} value={front} site={SITE_FOG} onChange={(front) => change({ front })}>
+            {copyButton}
+          </Dials>
+        )}
+        {picked === 'snare' && (
+          <Dials name="Trees" dials={DIALS} value={sway} site={SITE} onChange={(sway) => change({ sway })}>
+            {copyButton}
+          </Dials>
+        )}
+        {picked === 'ride' && (
+          <Dials name="Water" dials={WATER_DIALS} value={surge} site={SITE_WATER} onChange={(surge) => change({ surge })}>
+            {copyButton}
+          </Dials>
+        )}
+        {picked === 'crash' && <div className="row">{copyButton}</div>}
       </section>
     </div>
   );

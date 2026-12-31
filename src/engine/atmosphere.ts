@@ -209,8 +209,9 @@ vec3 scared(float ahead, vec2 own, out float panic, out float beats){
 }
 // How far the crashes have blown a bird at from its course right now: away from the listener, like the
 // trees, at once, and then it works its way back. It does not turn into it: it is shoved, not flying there.
+// scatter: 1 to be thrown any way at all instead, each bird its own.
 // spin: how far it is thrown over (roll, pitch, yaw, radians); jolt: how much its wings are, 0 to 1.
-vec3 blown(vec3 at, vec2 own, out vec3 spin, out float jolt){
+vec3 blown(vec3 at, vec2 own, float scatter, out vec3 spin, out float jolt){
   spin = vec3(0.); jolt = 0.;
   vec3 shove = vec3(0.);
   if (uBlasts[0].x > 90.) return shove;
@@ -226,7 +227,7 @@ vec3 blown(vec3 at, vec2 own, out vec3 spin, out float jolt){
     float age = s.x;
     vec3 r = vec3(scareRandom(s.z, own, 5.), scareRandom(s.z, own, 6.), scareRandom(s.z, own, 7.));
     float out1 = (1. - (1. + age / .04) * exp(-age / .04)) * exp(-age * age / 1.2);
-    shove += s.y * ${BLAST.reach.toFixed(1)} * (.6 + .8 * r.x) / (1. + dist / 90.) * out1 * (away + vec3(r.y - .5, .2 + .6 * r.z, r.x - .5));
+    shove += s.y * ${BLAST.reach.toFixed(1)} * (.6 + .8 * r.x) / (1. + dist / 90.) * out1 * (mix(away, vec3(sin(r.y * 6.2832), 0., cos(r.y * 6.2832)), scatter) + vec3(r.y - .5, .2 + .6 * r.z, r.x - .5) * (1. - scatter * vec3(1., 0., 1.)));
     vec3 over = vec3((r.x > .5 ? 1. : -1.) * (1.8 + 1.4 * r.y), (r.z - .5) * 3., (r.y - .5) * 2.4);
     spin += s.y * exp(-age / .55) * over * sin(age * vec3(8., 7., 6.));
     jolt = max(jolt, s.y * (1. - exp(-age / .02)) * exp(-age / .3));

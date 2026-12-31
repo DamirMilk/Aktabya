@@ -109,3 +109,33 @@ export function* buildChunk(
 
   return { position, normal, index, row };
 }
+
+/**
+ * The ground as a full-detail chunk really draws it: flat triangles between the grid's points, which can
+ * lie a hand's breadth off `height` itself. For what is laid on the ground closely (a patch of mud).
+ * Remembers the points it has asked for.
+ */
+export function drawnGround(height: (x: number, z: number) => number): (x: number, z: number) => number {
+  const known = new Map<string, number>();
+  const at = (i: number, k: number) => {
+    const key = `${i} ${k}`;
+    let y = known.get(key);
+    if (y === undefined) known.set(key, (y = height(i * STEP, k * STEP)));
+    return y;
+  };
+  return (x, z) => {
+    const i = Math.floor(x / STEP);
+    const k = Math.floor(z / STEP);
+    const u = x / STEP - i;
+    const v = z / STEP - k;
+    // Each square is cut from its (0, 1) to its (1, 0) corner, as in buildChunk.
+    const b = at(i, k + 1);
+    const d = at(i + 1, k);
+    if (u + v <= 1) {
+      const a = at(i, k);
+      return a + (d - a) * u + (b - a) * v;
+    }
+    const c = at(i + 1, k + 1);
+    return c + (b - c) * (1 - u) + (d - c) * (1 - v);
+  };
+}

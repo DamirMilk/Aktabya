@@ -126,3 +126,54 @@ test('no sheep stands in a wall or inside another sheep', async () => {
       if (o !== s) assert.ok(Math.hypot(o.position[0] - x, o.position[2] - z) >= SHEEP_APART, `two sheep in each other at ${x.toFixed(1)}, ${z.toFixed(1)}`);
   }
 });
+
+test('every grave lies clear of the walls, the trodden way, the open grave and the others', async () => {
+  const { graves, inside, toWay, onGrave, OPEN, GRAVE_CLEAR } = await load('graves.ts');
+  type Lying = { x: number; z: number; turn: number };
+  const all: Lying[] = graves(() => Infinity);
+  assert.ok(all.length >= 60, `only ${all.length} graves`);
+  /** Points round the edge of the 2.3 x 1 m of earth over a grave. */
+  const edge = (g: Lying) =>
+    [-1.15, 0, 1.15].flatMap((a) => [-0.5, 0.5].map((b) => [g.x + a * Math.cos(g.turn) + b * Math.sin(g.turn), g.z - a * Math.sin(g.turn) + b * Math.cos(g.turn)]));
+  for (const g of all) {
+    const where = `the grave at ${g.x.toFixed(1)}, ${g.z.toFixed(1)}`;
+    assert.ok(inside(g.x, g.z) >= GRAVE_CLEAR, `${where} is in a wall or outside`);
+    assert.ok(toWay(g.x, g.z) >= 1.4, `${where} lies on the way`);
+    for (const [x, z] of edge(g)) {
+      assert.ok(inside(x, z) > 0.4, `${where} reaches into a wall`);
+      for (const o of [...all, OPEN]) {
+        if (o === g) continue;
+        const [along, across] = onGrave(o, x, z);
+        assert.ok(Math.abs(along) > 1.15 || Math.abs(across) > 0.5, `${where} lies over the one at ${o.x.toFixed(1)}, ${o.z.toFixed(1)}`);
+      }
+    }
+  }
+});
+
+test('the graveyard has a way in, and the camera passes over its walls', async () => {
+  const { toWall, GATE, GRAVEYARD_WALLS } = await load('herd.ts');
+  assert.ok(toWall(GATE[0], GATE[1]) > 0.9, 'something stands in the gate');
+  assert.ok(GRAVEYARD_WALLS.length > 0);
+  for (let i = 0; i <= 6000; i++) {
+    const [x, y, z] = sampleCamera(shots, i / 6000).position;
+    if (toWall(x, z) < 1) assert.ok(y - height(x, z) > 2.6, `${(y - height(x, z)).toFixed(1)} m over a wall at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+  }
+});
+
+test('ground laid on the terrain follows its triangles, not the height function', async () => {
+  const { buildChunk, drawnGround, CELL, CHUNK } = await import('../src/kit/chunk.ts');
+  const build = buildChunk(height, [0, -3]);
+  let step = build.next();
+  while (!step.done) step = build.next();
+  const { position, index, row } = step.value;
+  const ground = drawnGround(height);
+  // The middle of every triangle around the graveyard.
+  let checked = 0;
+  for (let i = 0; i < (row - 1) * (row - 1) * 6; i += 3) {
+    const [x, y, z] = [0, 1, 2].map((k) => (position[index[i] * 3 + k] + position[index[i + 1] * 3 + k] + position[index[i + 2] * 3 + k]) / 3);
+    if (x < 40 || x > 90 || z < -992 || z > -940) continue;
+    checked++;
+    assert.ok(Math.abs(ground(x, z) - y) < 1e-3, `${(ground(x, z) - y).toFixed(3)} m off at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+  }
+  assert.ok(checked > 2 * 28 * 28 && CHUNK / CELL === row - 1);
+});

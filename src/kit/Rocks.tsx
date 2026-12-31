@@ -23,9 +23,9 @@ export function createRock(seed: number, detail = 5, roughness = 0.5): THREE.Buf
   return g;
 }
 
-/** A rough block that fits in a box of 1 unit, for things people stacked. Cheap: 48 triangles. */
-export function createBlock(seed: number, round = 0.35): THREE.BufferGeometry {
-  let g: THREE.BufferGeometry = new THREE.BoxGeometry(1, 1, 1, 2, 2, 2);
+/** A rough block that fits in a box of 1 unit, for things people stacked. Cheap: 48 triangles, 12 with `cuts` 1. */
+export function createBlock(seed: number, round = 0.35, cuts = 2): THREE.BufferGeometry {
+  let g: THREE.BufferGeometry = new THREE.BoxGeometry(1, 1, 1, cuts, cuts, cuts);
   g.deleteAttribute('uv');
   g.deleteAttribute('normal');
   g = mergeVertices(g);

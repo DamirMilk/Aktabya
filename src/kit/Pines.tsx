@@ -61,7 +61,7 @@ function createPine(seed: number, detail: 0 | 1): THREE.BufferGeometry {
 }
 
 /**
- * The spruces' material, struck by the song's snare: a gust that starts far in front of us and comes at us,
+ * The spruces' material, struck by the song's snare: a gust that starts somewhere in front of us and comes at us,
  * bending each tree our way as it gets there, the higher up the further, each tree by a little more or
  * less than its neighbours; then each swings back in its own way (`chaos`). Still without a song. How far,
  * how fast and how: `SWAY` in engine/music.ts.

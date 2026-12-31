@@ -111,6 +111,8 @@ export interface MusicValues {
   blasts: Stroke[];
   /** The latest kicks whose push on the fog has not settled yet, newest first: each a puff in the fog. */
   puffs: Stroke[];
+  /** The latest kicks at full velocity, which clear all of the fog from above, until it is back. */
+  lifts: Stroke[];
 }
 
 export interface Quake {
@@ -135,6 +137,7 @@ export const SILENT: MusicValues = {
   scares: [],
   blasts: [],
   puffs: [],
+  lifts: [],
 };
 
 /** Seconds each curve is read ahead of what is heard: none, the world answers what it hears. */
@@ -152,8 +155,28 @@ export const GATE_SECONDS = 0.5;
 /** Seconds from a stroke being heard to its full effect: at once (a frame is 16 ms). */
 export const ATTACK = 0.01;
 
+/**
+ * Where a strike's force starts: every one somewhere else in front of the camera, metres (Damir, 2026-12-25:
+ * all of them from the furthest away was too far, and always the same).
+ */
+export interface Reach {
+  /** The nearest... */
+  near: number;
+  /** ...and the furthest. */
+  from: number;
+}
+/** How far apart two strikes of one drum in a row start at least, as a share of the way from near to far. */
+const APART = 0.25;
+/** Where stroke `id` starts between near (0) and far (1): by chance, but the same each time, and never about where the `last` one did. */
+export function placeOf(id: number, last?: number): number {
+  const place = Math.abs(Math.sin((id + 1) * 12.9898) * 43758.5453) % 1;
+  return last !== undefined && Math.abs(place - last) < APART ? (place + 0.5) % 1 : place;
+}
+/** ...in metres. Each time as much further as before, not as many metres: so to the eye near, middle and far come up as often. */
+export const startAt = (place: number, { near, from }: Reach) => near * (from / near) ** place;
+
 /** How the trees answer a stroke. */
-export interface Sway {
+export interface Sway extends Reach {
   /** How far the top of a tree is thrown at strength 1, as a share of its height. */
   bend: number;
   /** What a stroke's strength is raised to: 1 even, above 1 soft notes do less. */
@@ -173,22 +196,20 @@ export interface Sway {
    * each at its own speed, settling sooner or later, and drifting sideways. The strike itself stays together.
    */
   chaos: number;
-  /** The gust that bends them starts this far in front of the camera (metres; what is further is hit at once)... */
-  from: number;
-  /** ...and comes towards us this fast, metres a second. */
+  /** The gust that bends them comes towards us this fast, metres a second. What stands further than its start is hit at once. */
   speed: number;
 }
 
 /**
- * A stroke is a gust from far in front of the camera: it bends each tree towards us as it comes by, and the
- * tree swings back past rest, smaller each time. All but `chaos`, `from` and `speed` set by Damir in the sandbox, 2026-12-23. Try other numbers in the tree sandbox (/sandbox.html in
+ * A stroke is a gust from somewhere in front of the camera (`near` to `from`): it bends each tree towards us as it comes by, and the
+ * tree swings back past rest, smaller each time. All but `chaos`, `near`, `from` and `speed` set by Damir in the sandbox, 2026-12-23. Try other numbers in the tree sandbox (/sandbox.html in
  * `npm run dev`), which changes this object while it runs.
  */
-export const SWAY: Sway = { bend: 0.23, curve: 2.65, attack: ATTACK, hz: 0.55, damping: 0.45, hold: 0.05, lean: 1, chaos: 0.7, from: 120, speed: 110 };
+export const SWAY: Sway = { bend: 0.23, curve: 2.65, attack: ATTACK, hz: 0.55, damping: 0.45, hold: 0.05, lean: 1, chaos: 0.7, near: 25, from: 90, speed: 110 };
 /** Metres behind the camera the gust still counts, for trees seen after turning around. */
 const GUST_PAST = 60;
-/** Seconds the gust is under way. */
-export const gustTime = (s: Sway = SWAY) => (s.from + GUST_PAST) / s.speed;
+/** Seconds the gust is under way, at the longest. */
+export const gustTime = (s: Sway = SWAY) => (Math.max(s.near, s.from) + GUST_PAST) / s.speed;
 /** Seconds after which a stroke no longer moves the trees, unless it holds them or they swing on. */
 export const SWAY_SECONDS = 1.5;
 
@@ -210,48 +231,82 @@ export const settleOf = (length: number | undefined) =>
   length === undefined || !(length > 0) ? FOG_SETTLE : Math.min(FOG_SLOWEST, Math.max(FOG_QUICKEST, length * FOG_LENGTH));
 
 /**
- * How the fog answers a kick: a wall of it starts far in front of the camera and rolls at us; behind it
- * the air is swept clear, until the fog flows back over the kick's settling time (`settleOf`).
+ * How the fog answers a kick: a wall of it stands up somewhere in front of the camera, on the beat, and rolls at us,
+ * drowning in the fog as it comes; behind it the air is swept clear, less the nearer, until the fog flows back
+ * over the kick's settling time (`settleOf`).
  */
-export interface Front {
-  /** How far in front of the camera it starts, metres. */
-  from: number;
+export interface Front extends Reach {
   /** Metres a second it comes. */
   speed: number;
-  /** How far a strike of strength 1 comes before it dies, metres; more than `from` and it hits us. */
+  /** How far a strike of strength 1 comes before nothing of it is left, metres (`fade` has taken nearly all of it long before), and how wide it is. */
   reach: number;
-  /** How dense the wall is at strength 1: 0 nothing, 1 hides most of what is behind it, 3 all. */
+  /** How dense the wall is at strength 1 from the furthest away: 0 nothing, 1 hides most of what is behind it, 3 all. Nearer ones are thinner (`frontShape`). */
   wall: number;
-  /** How thick it is, metres. */
+  /** Metres it comes until half of it has drowned in the fog around it (then half of that, and so on), from the furthest away. Nearer ones drown sooner (`frontShape`). */
+  fade: number;
+  /** How thick it is where it starts, metres; it spreads as it drowns. */
   thick: number;
   /** How much of the fog is gone behind it at strength 1, 0 to 1. */
   clear: number;
 }
 
-/** Tried in the sandbox, like SWAY. */
-export const FRONT: Front = { from: 110, speed: 45, reach: 170, wall: 1.2, thick: 14, clear: 0.8 };
+/**
+ * Tried in the sandbox, like SWAY. `fade` is what keeps the fog on the rhythm: the nearer a wall is, the more
+ * of the picture it covers, so one that kept its strength outshone the strikes after it (Damir, 2026-12-25).
+ */
+export const FRONT: Front = { near: 35, from: 80, speed: 45, reach: 170, wall: 1.2, fade: 9, thick: 14, clear: 0.8 };
 /** How far the softest strike comes, as a share of the hardest. */
 const FRONT_SOFT = 0.25;
-/** What a stroke's strength is raised to: soft kicks stay small, only the hardest reach us. */
+/** What a stroke's strength is raised to: soft kicks stay small. */
 const FRONT_STEEP = 3;
 
-/** One strike's wall by its strength (velocity, 0 to 1): how far it comes, how dense it is, how clear behind it. */
-export function frontShape(strength: number, f: Front = FRONT): { reach: number; wall: number; clear: number } {
+/**
+ * One strike's wall by its strength (velocity, 0 to 1): how far it comes, how dense it is, how clear behind it,
+ * and how soon it drowns. One that starts nearer (`start`, metres) covers more of the picture, so it is thinner
+ * by as much and drowns sooner. Without that, at one velocity, a kick from 30 m changed nine times as much of
+ * the picture as one from 110 m, and what was left of it a beat later still outshone that one.
+ */
+export function frontShape(strength: number, start?: number, f: Front = FRONT): { reach: number; wall: number; clear: number; fade: number } {
   const k = Math.min(1, Math.max(0, strength)) ** FRONT_STEEP;
-  return { reach: f.reach * (FRONT_SOFT + (1 - FRONT_SOFT) * k), wall: f.wall * (0.3 + 0.7 * k), clear: f.clear * (0.6 + 0.4 * k) };
+  const thin = start === undefined ? 1 : Math.min(1, start / f.from);
+  return { reach: f.reach * (FRONT_SOFT + (1 - FRONT_SOFT) * k), wall: thin * f.wall * (0.3 + 0.7 * k), clear: thin * f.clear * (0.6 + 0.4 * k), fade: f.fade * Math.sqrt(thin) };
 }
 /** Seconds until nothing of it is left: it has come as far as it will, and the fog is back there too. */
-export const frontEnd = (strength: number, settle: number, f: Front = FRONT) => frontShape(strength, f).reach / f.speed + settle;
+export const frontEnd = (strength: number, settle: number, f: Front = FRONT) => frontShape(strength, undefined, f).reach / f.speed + settle;
 
 /** How many walls of fog at once. */
 export const PUFFS = 6;
 
 /**
- * How the water answers a stroke: one long wave that starts far in front of the camera and rolls towards
+ * A kick at full velocity (127, nothing less) is the big one: no wall from far away, but the fog cleared
+ * from above, everywhere at once (Damir, 2026-12-25; the last kick of Hungry Soil). The clear air comes down
+ * like a blow, the mountain tops first and the ground last, and the fog is back over the kick's settling
+ * time (`settleOf`), as after any other. `from`: how high above the camera it starts, in heights of the
+ * world's fog (`fog.height`), low enough that there is fog above it to clear at once; `fall`: seconds until
+ * it is down to us; `clear`: how much of the fog it takes, 0 to 1. All of it leaves the valley nearly black.
+ */
+export const LIFT = { from: 1.2, fall: 0.18, clear: 0.96 };
+/** How many of them reach the shader. */
+export const LIFTS = 4;
+/** Strengths are kept to two decimals: 126 is 0.99. */
+const isLift = (strength: number) => strength > 0.995;
+
+/**
+ * `age` seconds after such a kick: up to where the air is still foggy, in heights of the fog above the camera
+ * (below us soon after, and on down, for ground that lies lower), and how much of what was above that is gone.
+ * From the camera, not from the fog's base: that rises on the way to the next song, and the blow came late.
+ */
+export const liftAt = (age: number, settle: number) => ({
+  ceiling: LIFT.from * (1 - age / LIFT.fall),
+  open: LIFT.clear * cleared(age, settle),
+});
+
+/**
+ * How the water answers a stroke: one long wave that starts somewhere in front of the camera and rolls towards
  * it and past it, with a small one behind (`surgeGLSL` in atmosphere.ts). Never rings: those looked like
  * pebbles in a puddle, not like a force moving a lake.
  */
-export interface Surge {
+export interface Surge extends Reach {
   /** Metres its crest rises at strength 1. */
   height: number;
   /** What a stroke's strength is raised to, as in Sway. */
@@ -262,21 +317,19 @@ export interface Surge {
   width: number;
   /** ...and how many more for every second of the MIDI note: a long note is a broad, heavy swell. */
   hold: number;
-  /** How far in front of the camera it starts, metres. */
-  from: number;
 }
 
 /** Tried in the sandbox, like SWAY. */
-export const SURGE: Surge = { height: 0.6, curve: 1.5, speed: 14, width: 13, hold: 14, from: 75 };
+export const SURGE: Surge = { height: 0.6, curve: 1.5, speed: 14, width: 13, hold: 14, near: 20, from: 55 };
 /** Metres it travels past where the camera was, sinking away. */
 export const SURGE_PAST = 45;
-/** Seconds until a wave is gone. */
-export const surgeEnd = (s: Surge = SURGE) => (s.from + SURGE_PAST) / s.speed;
+/** Seconds until a wave is gone, one from the furthest away. */
+export const surgeEnd = (s: Surge = SURGE) => (Math.max(s.near, s.from) + SURGE_PAST) / s.speed;
 /** Its width in metres for a note of `length` seconds. */
 export const surgeWidth = (length = 0, s: Surge = SURGE) => s.width + length * s.hold;
-/** Its height `age` seconds after a stroke of `strength`: there at once, sinking away once past. */
-export const surgeHeight = (age: number, strength: number, s: Surge = SURGE) =>
-  age <= 0 ? 0 : s.height * strength ** s.curve * (1 - Math.exp(-age / 0.08)) * (1 - smoothstep(Math.min(1, Math.max(0, (age * s.speed - s.from) / SURGE_PAST))));
+/** Its height `age` seconds after a stroke of `strength`, started `start` metres away: there at once, sinking away once past. */
+export const surgeHeight = (age: number, strength: number, start: number, s: Surge = SURGE) =>
+  age <= 0 ? 0 : s.height * strength ** s.curve * (1 - Math.exp(-age / 0.08)) * (1 - smoothstep(Math.min(1, Math.max(0, (age * s.speed - start) / SURGE_PAST))));
 
 /** How many of the latest strokes reach the shaders: on the trees... */
 export const THROW_SLOTS = 12;
@@ -506,7 +559,11 @@ export function fly(flying: Stroke[], heard: Stroke[], dt: number, slots = SCARE
 
 /** The kicks whose wall of fog, or the clear air behind it, is still there. */
 export const puffsAt = (e: Envelope, seconds: number): Stroke[] =>
-  latest(e, seconds, PUFFS, frontEnd(1, FOG_SLOWEST), (i) => (e.strokeKind[i] === KICK ? frontEnd(e.strokeStrengths[i], e.strokeSettle[i]) : 0));
+  latest(e, seconds, PUFFS, frontEnd(1, FOG_SLOWEST), (i) => (e.strokeKind[i] === KICK && !isLift(e.strokeStrengths[i]) ? frontEnd(e.strokeStrengths[i], e.strokeSettle[i]) : 0));
+
+/** The kicks at full velocity whose fog is not back yet. */
+export const liftsAt = (e: Envelope, seconds: number): Stroke[] =>
+  latest(e, seconds, LIFTS, FOG_SLOWEST, (i) => (e.strokeKind[i] === KICK && isLift(e.strokeStrengths[i]) ? e.strokeSettle[i] : 0));
 
 /** Everything at one moment of a song, before the gate. */
 export function valuesAt(e: Envelope, index: number, seconds: number): MusicValues {
@@ -527,6 +584,7 @@ export function valuesAt(e: Envelope, index: number, seconds: number): MusicValu
     scares: scaresAt(e, seconds),
     blasts: blastsAt(e, seconds),
     puffs: puffsAt(e, seconds),
+    lifts: liftsAt(e, seconds),
   };
 }
 
@@ -565,6 +623,7 @@ export function faded(v: MusicValues, gate: number): MusicValues {
     scares: v.scares,
     blasts: v.blasts,
     puffs: fade(v.puffs),
+    lifts: fade(v.lifts),
   };
 }
 
@@ -583,4 +642,5 @@ export const stilled = (v: MusicValues): MusicValues => ({
   scares: [],
   blasts: [],
   puffs: [],
+  lifts: [],
 });

@@ -304,18 +304,20 @@ test('the water gets the last few rides, newest first', () => {
 });
 
 test('a wave is there at once, as high as the velocity, broader for a longer note, and gone once past', () => {
-  assert.equal(surgeHeight(0, 1), 0);
-  assert.ok(surgeHeight(0.01, 1) > 0.1 * SURGE.height, 'it shows within 10 ms');
-  assert.ok(surgeHeight(1, 1) > 0.99 * SURGE.height);
-  assert.ok(surgeHeight(1, 0.4) < 0.4 * surgeHeight(1, 1));
-  assert.ok(surgeHeight(SURGE.from / SURGE.speed, 1) > 0.99 * SURGE.height, 'still whole when it reaches us');
-  assert.ok(Math.abs(surgeHeight(surgeEnd(), 1)) < 1e-6);
+  for (const start of [SURGE.near, SURGE.from]) {
+    assert.equal(surgeHeight(0, 1, start), 0);
+    assert.ok(surgeHeight(0.01, 1, start) > 0.1 * SURGE.height, 'it shows within 10 ms');
+    assert.ok(surgeHeight(1, 1, start) > 0.99 * SURGE.height);
+    assert.ok(surgeHeight(1, 0.4, start) < 0.4 * surgeHeight(1, 1, start));
+    assert.ok(surgeHeight(start / SURGE.speed, 1, start) > 0.99 * SURGE.height, 'still whole when it reaches us');
+    assert.ok(Math.abs(surgeHeight(surgeEnd(), 1, start)) < 1e-6);
+  }
   assert.equal(surgeWidth(0), SURGE.width);
   assert.equal(surgeWidth(1), SURGE.width + SURGE.hold);
 });
 
 test('each drum has its own part of the world: kick fog, snare trees, crash birds, ride water', () => {
-  const e = song({ kicks: [[1, 1, 0.1]], snares: [[2, 0.9, 0.06]], crashes: [[3, 0.8, 0.1]], rides: [[4, 0.5]] });
+  const e = song({ kicks: [[1, 0.99, 0.1]], snares: [[2, 0.9, 0.06]], crashes: [[3, 0.8, 0.1]], rides: [[4, 0.5]] });
   assert.deepEqual(Array.from(e.strokeKind), [KICK, SNARE, CRASH, RIDE]);
   const ids = (strokes: { id: number }[]) => strokes.map((k) => k.id);
   assert.equal(swayAt(e, 1.05), 0, 'the kick leaves the trees alone');

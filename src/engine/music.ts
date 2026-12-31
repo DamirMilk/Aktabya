@@ -202,10 +202,11 @@ export interface Sway extends Reach {
 
 /**
  * A stroke is a gust from somewhere in front of the camera (`near` to `from`): it bends each tree towards us as it comes by, and the
- * tree swings back past rest, smaller each time. All but `chaos`, `near`, `from` and `speed` set by Damir in the sandbox, 2026-12-23. Try other numbers in the tree sandbox (/sandbox.html in
+ * tree swings back past rest, smaller each time. All but `near` and `from` set by Damir in the sandbox, 2026-12-24: small, quick
+ * and long, a shiver rather than the one heavy swing of the day before. Try other numbers in the tree sandbox (/sandbox.html in
  * `npm run dev`), which changes this object while it runs.
  */
-export const SWAY: Sway = { bend: 0.23, curve: 2.65, attack: ATTACK, hz: 0.55, damping: 0.45, hold: 0.05, lean: 1, chaos: 0.7, near: 25, from: 90, speed: 110 };
+export const SWAY: Sway = { bend: 0.05, curve: 3.4, attack: 0.26, hz: 1.85, damping: 0.05, hold: 1, lean: 1, chaos: 0.95, near: 25, from: 90, speed: 320 };
 /** Metres behind the camera the gust still counts, for trees seen after turning around. */
 const GUST_PAST = 60;
 /** Seconds the gust is under way, at the longest. */

@@ -46,7 +46,8 @@ test('the trees are struck together, then each swings in its own way', () => {
 test('the sandbox loops its notes: the next round is like the first, numbered on', () => {
   const { notes, loop } = LADDERS.lengths;
   assert.equal(envelopeOf(notes, loop, 2).strokeTimes.length, notes.length * 2);
-  const at = 4.3 + loop;
+  // In the third round: until then the trees still swing from the rounds before it. 0.25 s into a held note.
+  const at = 4.5 + loop * 2;
   const first = heardAt(notes, loop, at);
   const second = heardAt(notes, loop, at + loop);
   assert.ok(Math.abs(first.sway - second.sway) < 1e-6 && first.sway > 0.3);

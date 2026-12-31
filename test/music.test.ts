@@ -254,17 +254,19 @@ const beat: [number, number][] = Array.from({ length: 60 }, (_, i) => [i * 0.5, 
 const hats: [number, number][] = Array.from({ length: 60 }, (_, i) => [i * 0.5 + 0.25, 0.8]);
 const beating = envelope(new Array(600).fill(0), [], [], beat, hats, beat);
 
-test('a snare throws a tree at once: out to 1 within ATTACK, back past rest, settling', () => {
+test('a snare throws a tree from its beat on: out to 1 within its attack, back past rest, settling', () => {
   assert.equal(swing(0), 0);
-  assert.ok(swing(ATTACK) > 0.9, 'nearly all of it within ATTACK');
-  assert.ok(swing(0.02) > 0.8, 'and most of it still there 20 ms after the stroke');
+  assert.ok(swing(0.01, 1) > 0, 'it starts on the beat');
+  assert.ok(swing(SWAY.attack, 2 * SWAY.attack) > 0.99, 'all of it at the end of the attack, while the note holds it');
   let back = 0;
   for (let t = 0; t < swayEnd(); t += 0.001) back = Math.min(back, swing(t));
   assert.ok(back < -0.1 && back > -1, 'it swings back past rest');
   assert.equal(swing(swayEnd()), 0);
   assert.equal(swayAt(beating, -1), 0);
-  assert.ok(swayAt(beating, 10.01) > swayAt(beating, 9.999) + 0.5 * 0.9 ** SWAY.curve, 'a snare throws the trees');
-  const snares = envelope(new Array(600).fill(0), [], [], [], [], beat);
+    const snares = envelope(new Array(600).fill(0), [], [], [], [], beat);
+  const once = song({ snares: [[2, 0.9, 1]] });
+  assert.equal(swayAt(once, 1.999), 0);
+  assert.ok(swayAt(once, 2 + SWAY.attack) > 0.99 * 0.9 ** SWAY.curve, 'a snare throws the trees');
   assert.equal(swayAt(beating, 10.26), swayAt(snares, 10.26), 'the trees do not answer the kick or the ride');
 });
 
@@ -317,11 +319,11 @@ test('a wave is there at once, as high as the velocity, broader for a longer not
 });
 
 test('each drum has its own part of the world: kick fog, snare trees, crash birds, ride water', () => {
-  const e = song({ kicks: [[1, 0.99, 0.1]], snares: [[2, 0.9, 0.06]], crashes: [[3, 0.8, 0.1]], rides: [[4, 0.5]] });
+  const e = song({ kicks: [[1, 0.99, 0.1]], snares: [[2, 0.9, 0.5]], crashes: [[3, 0.8, 0.1]], rides: [[4, 0.5]] });
   assert.deepEqual(Array.from(e.strokeKind), [KICK, SNARE, CRASH, RIDE]);
   const ids = (strokes: { id: number }[]) => strokes.map((k) => k.id);
   assert.equal(swayAt(e, 1.05), 0, 'the kick leaves the trees alone');
-  assert.ok(fogAt(e, 1.05).open > 0.9 && swayAt(e, 2.05) > 0.5);
+  assert.ok(fogAt(e, 1.05).open > 0.9 && swayAt(e, 2 + SWAY.attack) > 0.5);
   assert.equal(fogAt(e, 2.05).open, 0, 'the snare leaves the fog alone');
   const v = valuesAt(e, 0, 4.1);
   assert.deepEqual([ids(v.throws), ids(v.surges), ids(v.scares), ids(v.puffs)], [[1], [3], [2], [0]], 'the wall of the kick is still on its way');

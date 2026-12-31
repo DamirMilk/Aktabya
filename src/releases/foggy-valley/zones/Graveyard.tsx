@@ -90,7 +90,7 @@ function perches(crosses: Spot[]): Perch[] {
   const place = new THREE.Object3D();
   const away = (s: Spot, x = EYE.x, z = EYE.z) => Math.hypot(s.position[0] - x, s.position[2] - z);
   const inView = (s: Spot) => new THREE.Vector2(s.position[0] - EYE.x, s.position[2] - EYE.z).normalize().dot(LOOK) > 0.8;
-  const sit = (s: Spot, top: number) => {
+  const sit = (s: Spot, top: number, flat = false) => {
     place.position.set(...s.position);
     place.rotation.set(...s.rotation!);
     if (Array.isArray(s.scale)) place.scale.set(...s.scale);
@@ -100,14 +100,14 @@ function perches(crosses: Spot[]): Perch[] {
     at.set(0, top, 0).applyMatrix4(place.matrix);
     if (at.y < s.position[1]) at.y = 2 * s.position[1] - at.y;
     const side = (rand() > 0.5 ? 1 : -1) * (Math.PI / 2 + (rand() - 0.5) * 0.9);
-    out.push({ position: [at.x, at.y - 0.02, at.z], turn: Math.atan2(at.x - EYE.x, at.z - EYE.z) + side });
+    out.push({ position: [at.x, at.y - 0.02, at.z], turn: Math.atan2(at.x - EYE.x, at.z - EYE.z) + side, flat });
   };
   for (const s of crosses.filter((s) => away(s) > 6 && away(s) < 30 && inView(s)).sort((a, b) => away(a) - away(b))) {
     if (out.length >= CROWS.crosses) break;
     if (out.every((p) => away(s, p.position[0], p.position[2]) > 3)) sit(s, 1.5);
   }
   const { tops } = wallStones({ paths: MEADOW_WALLS, height });
-  for (const [x, z] of CROWS.wall) sit(tops.reduce((a, b) => (away(b, x, z) < away(a, x, z) ? b : a)), 0.45);
+  for (const [x, z] of CROWS.wall) sit(tops.reduce((a, b) => (away(b, x, z) < away(a, x, z) ? b : a)), 0.45, true);
   return out;
 }
 
